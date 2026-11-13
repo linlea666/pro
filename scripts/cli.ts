@@ -532,6 +532,7 @@ async function main() {
       console.log(`近 3 日 ${yi(n.sum3)}（分位 ${Math.round(n.p3 * 100)}%），近 7 日 ${yi(n.sum7)}（分位 ${Math.round(n.p7 * 100)}%）→ 美国买盘：${n.state}`);
       if (p.firstFlow !== n.flow) console.log(`  首次公布 ${yi(p.firstFlow)}，之后修正为 ${yi(n.flow)}`);
       console.log(`分基金：${p.funds.slice(0, 6).map((x) => `${x.name} ${yi(x.flow)}`).join("，") || "—"}`);
+      console.log(p.turn ? `流向转变：${p.turn.title}` : "流向转变：最新一天不是（按默认门槛）");
       const r = p.radar;
       const zs = (z: number | null | undefined) => (z == null ? "—" : `${z >= 0 ? "+" : ""}${z.toFixed(2)}`);
       console.log(`\n盘前雷达（${r.day}，${r.phase}${r.weekend ? "，周末" : ""}）：Z ${zs(r.z)}${r.band ? `（${r.band}）` : ""}，溢价 ${r.prem == null ? "—" : `${(r.prem * 100).toFixed(4)}%`}；当天 ETF 净流入的历史比例 ${pc(r.inflowPct)}（所有日子 ${pc(r.baseInflowPct)}）`);

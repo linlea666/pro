@@ -74,6 +74,21 @@ export async function syncEtfFlows(): Promise<EtfSyncResult> {
   return r;
 }
 
+/**
+ * Weekdays between the last stored day and the latest session whose number should be out by now (TFTC adds a
+ * session at 10:00 UTC the next day; allow until 14:00). One US holiday counts as one, so ≥ 2 means a missed day.
+ */
+export function flowsBehind(lastDay: string | null, nowSec: number): number {
+  if (!lastDay) return Infinity;
+  const due = new Date((nowSec - 38 * 3600) * 1000).toISOString().slice(0, 10);
+  let n = 0;
+  for (let t = Date.parse(`${lastDay}T00:00:00Z`) + 86400_000; t <= Date.parse(`${due}T00:00:00Z`); t += 86400_000) {
+    const w = new Date(t).getUTCDay();
+    if (w !== 0 && w !== 6) n++;
+  }
+  return n;
+}
+
 /** Every stored trading day, oldest first. */
 export function etfFlowDays(): (FlowDay & { firstFlow: number })[] {
   const rows = getDb().prepare("SELECT day, flow, first_flow, aum, per_etf FROM etf_flows ORDER BY day").all() as {

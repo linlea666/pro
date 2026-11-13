@@ -97,6 +97,7 @@ export function SettingsPanel() {
       {s && <OpinionZonesForm value={String(s["spot.opinionZones"]?.value ?? "")} fallback={String(s["spot.opinionZones"]?.default ?? "")} onSaved={(b) => setS(b as Settings)} />}
       <MailForm />
       <WatchAlertForm />
+      <FlowAlertForm />
       <PasswordForm />
     </div>
   );
@@ -209,6 +210,117 @@ function WatchAlertForm() {
             <button className={btnGhost} disabled={busy} onClick={() => post("test")}>发一封测试提醒</button>
           </div>
           <p className="text-xs text-ink-3">测试提醒按当前表单发，不会保存，内容是选中各币现在的盯盘状态。</p>
+        </div>
+      )}
+    </section>
+  );
+}
+
+type FlowAlertConfig = { enabled: boolean; first: boolean; confirm: boolean; firstMin: number; confirmSum: number; minPrior: number; to: string[] };
+type FlowAlertBody = { config: FlowAlertConfig; mailTo: string[] };
+
+/** ETF 流向提醒：连续流出后转流入（或反过来）、转向后连续 2 / 3 天；门槛按万美元填。 */
+function FlowAlertForm() {
+  const [b, setB] = useState<FlowAlertBody | null>(null);
+  const [form, setForm] = useState({ enabled: false, first: true, confirm: true, firstMin: 5000, confirmSum: 10000, minPrior: 3, to: "" });
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = (x: FlowAlertBody) => {
+    setB(x);
+    const c = x.config;
+    setForm({ enabled: c.enabled, first: c.first, confirm: c.confirm, firstMin: Math.round(c.firstMin / 1e4), confirmSum: Math.round(c.confirmSum / 1e4), minPrior: c.minPrior, to: c.to.join("\n") });
+  };
+  useEffect(() => {
+    fetch("/api/admin/flow-alert")
+      .then((r) => r.json())
+      .then(load);
+  }, []);
+
+  const post = async (action: "save" | "test") => {
+    setBusy(true);
+    setMsg(null);
+    const r = await fetch("/api/admin/flow-alert", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ action, ...form, firstMin: form.firstMin * 1e4, confirmSum: form.confirmSum * 1e4 }),
+    });
+    const x = await r.json();
+    setBusy(false);
+    if (!r.ok) return setMsg({ ok: false, text: x.error });
+    if (action === "save") load(x);
+    setMsg({ ok: true, text: x.message });
+  };
+
+  const set = (k: keyof typeof form, v: unknown) => setForm({ ...form, [k]: v });
+  const row = "grid gap-2 sm:grid-cols-[200px_1fr] sm:items-center";
+  return (
+    <section className="card p-4">
+      <h2 className="mb-1 text-[15px] font-semibold">ETF 流向提醒</h2>
+      <p className="mb-3 text-xs text-ink-3">
+        美国现货比特币 ETF 连续净流出几天后转为净流入（或反过来）时发邮件，写明之前连续几天、合计多少、分基金、BTC 从那天收盘到现在走了多少、今天的盘前雷达，以及历史上同类转向之后的涨跌。数字要等美股收盘后公布，本站一般在北京时间 18:00–20:00 拿到前一个交易日，邮件比流入发生晚近一天。净流入在 ±2,000 万美元以内的日子算持平，不打断连续天数。
+      </p>
+      {!b ? (
+        <div className="h-32 animate-pulse rounded bg-panel-2" />
+      ) : (
+        <div className="space-y-3">
+          <div className={row}>
+            <span className="text-sm">提醒哪些情况</span>
+            <div className="space-y-1 text-sm">
+              <label className="flex cursor-pointer items-start gap-2">
+                <input type="checkbox" className="mt-1" checked={form.first} onChange={(e) => set("first", e.target.checked)} />
+                <span>
+                  转向第一天：之前连续流出（流入）后，第一次净流入（流出）达到门槛
+                  <span className="block text-xs text-ink-3">2024-01 起按默认门槛：转流入约每年 11 次，转流出约每年 16 次。</span>
+                </span>
+              </label>
+              <label className="flex cursor-pointer items-start gap-2">
+                <input type="checkbox" className="mt-1" checked={form.confirm} onChange={(e) => set("confirm", e.target.checked)} />
+                <span>
+                  连续第 2 / 3 天（重点）：转向后连续 2 天、3 天同向，合计达到门槛，各发一封
+                  <span className="block text-xs text-ink-3">比第一天更说明方向真的变了；按默认门槛每个方向每年约 6–10 次。</span>
+                </span>
+              </label>
+            </div>
+          </div>
+          <div className={row}>
+            <label className="text-sm" htmlFor="fa-prior">之前至少连续</label>
+            <div className="flex items-center gap-2">
+              <input id="fa-prior" type="number" className={`${inputCls} max-w-24`} value={form.minPrior} onChange={(e) => set("minPrior", Math.round(+e.target.value))} />
+              <span className="text-xs text-ink-3">个交易日反方向（2–10，默认 3）</span>
+            </div>
+          </div>
+          <div className={row}>
+            <label className="text-sm" htmlFor="fa-first">转向第一天至少</label>
+            <div className="flex items-center gap-2">
+              <input id="fa-first" type="number" className={`${inputCls} max-w-32`} value={form.firstMin} onChange={(e) => set("firstMin", Math.round(+e.target.value))} />
+              <span className="text-xs text-ink-3">万美元（默认 5,000 万；≥ 1 亿在邮件里标“大额”）</span>
+            </div>
+          </div>
+          <div className={row}>
+            <label className="text-sm" htmlFor="fa-sum">连续 2 / 3 天合计至少</label>
+            <div className="flex items-center gap-2">
+              <input id="fa-sum" type="number" className={`${inputCls} max-w-32`} value={form.confirmSum} onChange={(e) => set("confirmSum", Math.round(+e.target.value))} />
+              <span className="text-xs text-ink-3">万美元（默认 1 亿）</span>
+            </div>
+          </div>
+          <div className={row}>
+            <label className="text-sm" htmlFor="fa-to">收件邮箱</label>
+            <textarea id="fa-to" rows={2} className={inputCls} placeholder={b.mailTo.length ? `留空 = 告警收件人（${b.mailTo.join("、")}）` : "每行一个，最多 10 个"} value={form.to} onChange={(e) => set("to", e.target.value)} />
+          </div>
+          <label className="flex cursor-pointer items-start gap-2 text-sm">
+            <input type="checkbox" className="mt-1" checked={form.enabled} onChange={(e) => set("enabled", e.target.checked)} />
+            <span>
+              开启 ETF 流向提醒
+              <span className="block text-xs text-ink-3">只描述资金方向变了，不是买卖信号：E48 里转向之后 1–30 天 BTC 的涨跌和所有日子没有可证明的差别。邮件里的链接用上面盯盘提醒填的网站地址。</span>
+            </span>
+          </label>
+          {msg && <p className={`rounded-lg px-3 py-2 text-[13px] ${msg.ok ? "bg-up-soft text-up" : "bg-down-soft text-down"}`}>{msg.text}</p>}
+          <div className="flex flex-wrap gap-2 border-t border-line pt-4">
+            <button className={btnCls} disabled={busy} onClick={() => post("save")}>保存 ETF 流向提醒</button>
+            <button className={btnGhost} disabled={busy} onClick={() => post("test")}>发一封测试提醒</button>
+          </div>
+          <p className="text-xs text-ink-3">测试提醒按当前表单发，不会保存，内容是历史上最近一次符合条件的转向。</p>
         </div>
       )}
     </section>

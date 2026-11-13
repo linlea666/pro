@@ -151,14 +151,26 @@ async function tick() {
       if (!r.error && (r.cmDays || r.fngDays)) logger[r.cmDays > 10 ? "info" : "debug"]("datasource", "现货估值数据已更新", { ...r });
       done("spotDaily");
     }
-    // the ETF 买盘 page: daily ETF flows (the file is small; every 2 hours catches the overnight publication and revisions),
-    // and the hourly Coinbase / Binance / USDT closes behind the premarket premium (back to 2024 the first time)
+    // the ETF 买盘 page: daily ETF flows (the file is small; hourly, so a new session — TFTC adds it at 10:00 UTC —
+    // reaches the flow alert within the hour), and the hourly Coinbase / Binance / USDT closes behind the premarket
+    // premium (back to 2024 the first time)
     const flowsEmpty = !getDb().prepare("SELECT 1 FROM etf_flows LIMIT 1").get();
-    if (flowsEmpty || due("etfFlows", 2 * HOUR)) {
-      const { syncEtfFlows } = await import("../data/flows.ts");
+    if (flowsEmpty || due("etfFlows", HOUR - 60_000)) {
+      const { syncEtfFlows, flowsBehind } = await import("../data/flows.ts");
       const r = await syncEtfFlows();
       // failures are logged and alerted inside
       if (!r.error && (r.added || r.revised)) logger.info("datasource", "ETF 流入数据已更新", { ...r });
+      // the source answering but not moving on is a failure too (one alert per stuck day)
+      const behind = flowsBehind(r.lastDay, Date.now() / 1000);
+      if (!r.error && behind >= 2 && getState("flowsStaleFor") !== r.lastDay) {
+        setState("flowsStaleFor", r.lastDay ?? "");
+        raiseAlert("datasource", "ETF 流入数据没有更新", { 最新交易日: r.lastDay, 落后交易日: behind });
+      }
+      // every round, not only when a day was added: right after the alert is switched on the first round only records
+      if (!r.error) {
+        const { runFlowAlerts } = await import("./flowalert.ts");
+        await runFlowAlerts().catch((e) => logger.error("system", "ETF 流向提醒执行失败", { error: e }));
+      }
       done("etfFlows");
     }
     if (getState("job.premiumComplete") !== "1" || due("premiumHourly", HOUR - 60_000)) {

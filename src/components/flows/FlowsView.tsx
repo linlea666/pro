@@ -21,7 +21,8 @@ const pct = (v: number | null | undefined, d = 0) => (v == null || !Number.isFin
 const signedPct = (v: number | null | undefined, d = 2) => (v == null || !Number.isFinite(v) ? "—" : `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(d)}%`);
 const bp = (frac: number | null | undefined) => (frac == null ? "—" : `${frac > 0 ? "+" : frac < 0 ? "−" : ""}${Math.abs(frac * 100).toFixed(4)}%`);
 const zStr = (z: number | null | undefined) => (z == null ? "—" : `${z > 0 ? "+" : z < 0 ? "−" : ""}${Math.abs(z).toFixed(2)}`);
-const rankText = (p: number) => (p >= 0.5 ? `前 ${Math.max(1, Math.round((1 - p) * 100))}%` : `后 ${Math.min(50, Math.round(p * 100) + 1)}%`);
+// 和下面“分位 X%”同一个数：分位 14% 就是排后 14%，分位 90% 就是排前 10%
+const rankText = (p: number) => (p >= 0.5 ? `前 ${Math.max(1, Math.round((1 - p) * 100))}%` : `后 ${Math.max(1, Math.round(p * 100))}%`);
 
 const STATE_TONE: Record<BuyState, string> = {
   强: "bg-up-soft text-up",
@@ -146,13 +147,19 @@ function Headline({ d, mode }: { d: FlowsPage; mode: Mode }) {
         在最近 120 个交易日里排{rankText(n.pct)}，已经连续 {Math.abs(n.streak)} 天{n.streak > 0 ? "流入" : "流出"}，近 7 日合计 {fmtYi(n.sum7)}美元。
         {revised && <span className="text-ink-3">（首次公布 {fmtYi(d.firstFlow)}，之后修正）</span>}
       </p>
+      {d.turn && (
+        <p className="rounded-lg bg-panel-2 px-3 py-2 text-[13px] leading-relaxed">
+          <b className={d.turn.cur.side > 0 ? "text-up" : "text-down"}>流向转变</b>：{d.turn.title}。
+          <span className="text-ink-3">资金方向变了不说明接下来会涨或跌（E48）；后台可以开邮件提醒。</span>
+        </p>
+      )}
       <p className="text-[13px] leading-relaxed text-ink-3">
         这说明美国机构最近在买还是在卖，不说明接下来会涨：{d.facts.flowNoEdge.replace("研究（E26）：", "")}
         {mode === "beginner" && " 大流入多出现在已经涨了的日子，别因为它去追。"}
       </p>
       {mode === "pro" && (
         <div className="grid grid-cols-2 gap-2 pt-1 sm:grid-cols-4">
-          <Tile k="昨天净流入" v={fmtYi(n.flow)} sub={`120 天分位 ${Math.round(n.pct * 100)}%`} tone={n.flow} />
+          <Tile k={`最新一天（${n.day.slice(5).replace("-", "/")}）`} v={fmtYi(n.flow)} sub={`120 天分位 ${Math.round(n.pct * 100)}%`} tone={n.flow} />
           <Tile k="近 3 日合计" v={fmtYi(n.sum3)} sub={`分位 ${Math.round(n.p3 * 100)}%`} tone={n.sum3} />
           <Tile k="近 7 日合计" v={fmtYi(n.sum7)} sub={`分位 ${Math.round(n.p7 * 100)}%`} tone={n.sum7} />
           <Tile k="占资产" v={n.aumPct == null ? "—" : `${n.aumPct > 0 ? "+" : ""}${n.aumPct.toFixed(2)}%`} sub={`累计 ${fmtYi(n.cumulative, false)} · 资产 ${fmtYi(n.aum, false)}`} tone={n.flow} />
@@ -233,7 +240,7 @@ function Schedule() {
     ["16:00 起", "美股盘前，雷达开始滚动"],
     ["21:00", "盘前 Z 定盘"],
     ["21:30", "美股开盘（冬令时 22:30）"],
-    ["次日 6–9 点", "昨天的流入数字出来，部分基金更晚，之后还可能修正"],
+    ["次日 18–20 点", "前一个交易日的流入在本站更新（发行方早上陆续公布，数据源 TFTC 北京 18:00 汇总），之后还可能修正"],
     ["美国节假日", "没有新流入，雷达照常算但没有对应的流入"],
   ];
   return (

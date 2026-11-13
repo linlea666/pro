@@ -20,6 +20,7 @@ import {
   type ZDay,
   type ZRow,
 } from "./stats.ts";
+import { flowTurnAt, turnTitle, type FlowRun } from "./turns.ts";
 
 /**
  * What GET /api/flows returns: the ETF 买盘 page. Flows and the Z table change once a day, the live premium every
@@ -41,6 +42,8 @@ export interface FlowsPage {
   follows: { sameDay: number; prev5: number; next1: number; next7: number; bySameDay: Quint[]; byNextDay: Quint[]; days: number };
   facts: typeof FLOW_FACTS;
   source: string;
+  /** the latest day is a change of direction (flows/turns.ts, default thresholds), else null */
+  turn: { kind: string; title: string; cur: FlowRun; prev: FlowRun } | null;
 }
 
 type Quint = { lo: number; hi: number; mean: number; n: number };
@@ -76,6 +79,11 @@ const H = 3600;
 const DAY = 86400;
 const isoDay = (t: number) => new Date(t * 1000).toISOString().slice(0, 10);
 const dayT = (day: string, h = 0) => Date.parse(`${day}T00:00:00Z`) / 1000 + h * H;
+
+function turnOf(days: Parameters<typeof flowTurnAt>[0]): FlowsPage["turn"] {
+  const x = flowTurnAt(days, days.length - 1);
+  return x ? { kind: x.kind, title: turnTitle(x), cur: x.cur, prev: x.prev } : null;
+}
 
 export class FlowsEmptyError extends Error {}
 
@@ -206,6 +214,7 @@ export function buildFlowsPage(nowSec: number): FlowsPage {
     similar,
     follows,
     facts: FLOW_FACTS,
+    turn: turnOf(days),
     source: "The Commoner Bitcoin ETF Tracker by TFTC（tftc.io/bitcoin-etf-flows，CC BY 4.0，来源 SoSoValue / Farside）",
   };
 }
