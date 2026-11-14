@@ -86,6 +86,7 @@
 - 指标家族：`indicators.ts` 的 `FAMILIES`（按投票相关性聚类得到，26 个会投票的指标约等于 6 个独立意见）和 `familyVotes`。参数 `verdict.familyVotes`（默认关）打开后，动量资金分项按家族计票；指标页始终显示家族合并后的多空数。
 - `scripts/`：`install.sh`、`update.sh`、`rollback.sh`、`common.sh`、`signallight` 管理命令、`diagnose.sh`（体检报告）、`cli.ts`；`research-data/build.ts` 从 Binance 公开归档建本地研究库（云端容器用）。
 - `research/`：离线实验 E1–E9（现货数据，已定不重跑），不参与构建，说明见 `research/README.md`。新的研究用 `src/lib/research/`。
+- `relay/`（2026-11-14，未部署）：**KOLCue 远程数据源插件**（协议 kolcue-relay/1，规格是 KOLCue 给的 RELAY-PLUGIN.md），轮询 cryptostrategyget.com 的币安带单员持仓 / 成交 / 历史仓位，签名 POST 接口 + `/v1/stream` SSE 给 KOLCue。和网站**完全独立**：自己的 package.json、依赖、测试（`cd relay && npm test`）、SQLite（`/var/lib/kolcue-relay`）、systemd 服务 `kolcue-relay` 和管理命令 `sudo kolcue-relay status|logs|update|secret`；根 `tsconfig.json` 排除 `relay`，CI 单独一个 job；两边互不 import。用户定和网站同一台服务器、资源优先给插件（服务设 `CPUWeight/IOWeight=500`、`Nice=-5`、`OOMScoreAdjust=-800`）。说明见 `relay/README.md`。
 
 ## 工作约定
 - **引擎上的任何改动（规则、参数、新方法），都要先用成绩单或离线实验证明比现在好再上线。** 标准：至少好 0.1R，并且在 BTC / ETH 和前半段 / 后半段上方向一致，比较时要有随机对照。页面上不说数据支撑不了的话。

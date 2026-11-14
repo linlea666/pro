@@ -1,0 +1,21 @@
+{
+  "name": "kolcue-relay",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "KOLCue 远程数据源插件（kolcue-relay/1）：轮询 cryptostrategyget.com 的币安带单员数据，按协议提供给 KOLCue",
+  "engines": { "node": ">=22.6" },
+  "scripts": {
+    "start": "node --no-warnings --experimental-strip-types src/main.ts",
+    "test": "node --no-warnings --experimental-strip-types --test tests/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "better-sqlite3": "12.11.1"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/node": "^22.20.5",
+    "typescript": "^5.9.3"
+  }
+}

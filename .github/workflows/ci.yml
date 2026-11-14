@@ -23,3 +23,23 @@ jobs:
         run: npm test
       - name: 生产构建
         run: npx next build
+
+  # the KOLCue relay plugin (relay/) is a separate package: its own install, type check and tests
+  relay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: relay
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: relay/package-lock.json
+      - run: npm ci
+      - name: 类型检查
+        run: npx tsc --noEmit
+      - name: 单元测试（不联网）
+        run: npm test
