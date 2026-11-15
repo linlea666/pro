@@ -21,6 +21,8 @@ import {
   type ZRow,
 } from "./stats.ts";
 import { flowTurnAt, turnTitle, type FlowRun } from "./turns.ts";
+import { stableData } from "../data/stablecoins.ts";
+import { STABLE_FACT, stableView, type StableView } from "./stable.ts";
 
 /**
  * What GET /api/flows returns: the ETF 买盘 page. Flows and the Z table change once a day, the live premium every
@@ -44,6 +46,8 @@ export interface FlowsPage {
   source: string;
   /** the latest day is a change of direction (flows/turns.ts, default thresholds), else null */
   turn: { kind: string; title: string; cur: FlowRun; prev: FlowRun } | null;
+  /** 稳定币总量 30 天变化（E49，只描述）；没下载到或过期时为 null */
+  stable: (StableView & { fact: string }) | null;
 }
 
 type Quint = { lo: number; hi: number; mean: number; n: number };
@@ -83,6 +87,12 @@ const dayT = (day: string, h = 0) => Date.parse(`${day}T00:00:00Z`) / 1000 + h *
 function turnOf(days: Parameters<typeof flowTurnAt>[0]): FlowsPage["turn"] {
   const x = flowTurnAt(days, days.length - 1);
   return x ? { kind: x.kind, title: turnTitle(x), cur: x.cur, prev: x.prev } : null;
+}
+
+function stableOf(nowSec: number): FlowsPage["stable"] {
+  const s = stableData();
+  const v = stableView(s.days, s.movers, nowSec);
+  return v ? { ...v, fact: STABLE_FACT } : null;
 }
 
 export class FlowsEmptyError extends Error {}
@@ -215,6 +225,7 @@ export function buildFlowsPage(nowSec: number): FlowsPage {
     follows,
     facts: FLOW_FACTS,
     turn: turnOf(days),
+    stable: stableOf(nowSec),
     source: "The Commoner Bitcoin ETF Tracker by TFTC（tftc.io/bitcoin-etf-flows，CC BY 4.0，来源 SoSoValue / Farside）",
   };
 }

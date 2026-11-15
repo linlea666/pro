@@ -56,7 +56,8 @@ done
 echo "--- ETF 买盘页要用的免费数据源（HTTP 状态码、耗时；000 = 连不上）"
 for u in "https://www.tftc.io/bitcoin-etf-flows/latest.json" \
          "https://api.exchange.coinbase.com/products/BTC-USD/ticker" \
-         "https://data-api.binance.vision/api/v3/ticker/price?symbol=BTCUSDT"; do
+         "https://data-api.binance.vision/api/v3/ticker/price?symbol=BTCUSDT" \
+         "https://stablecoins.llama.fi/stablecoins?includePrices=false"; do
   curl -s -o /dev/null --max-time 15 -w "  %{http_code}  %{time_total}s  ${u%%\?*}\n" "$u"
 done
 

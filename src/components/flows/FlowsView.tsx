@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { FlowsPage, Radar } from "@/lib/flows/page";
 import type { AfterRow, BuyState, ZBand } from "@/lib/flows/stats";
+import { stableRankText } from "@/lib/flows/stable";
 import { track } from "../track";
 import { fmtBj, type Mode } from "../spot/spot-ui";
 
@@ -105,6 +106,7 @@ export function FlowsView() {
         <>
           {error && <p className="rounded-lg bg-warn-soft px-3 py-2 text-[12px] text-ink">刷新失败（{error}），下面是 {fmtBj(d.fetchedAt)} 的数据。</p>}
           <Headline d={d} mode={mode} />
+          {d.stable && <StableCard s={d.stable} mode={mode} />}
           <div className="grid gap-4 lg:grid-cols-2">
             <RadarCard r={d.radar} mode={mode} facts={d.facts} />
             <Schedule />
@@ -176,6 +178,60 @@ function Headline({ d, mode }: { d: FlowsPage; mode: Mode }) {
           ))}
         </p>
       )}
+    </section>
+  );
+}
+
+function StableCard({ s, mode }: { s: NonNullable<FlowsPage["stable"]>; mode: Mode }) {
+  const rank = stableRankText(s.rank);
+  const pts = s.series;
+  const W = 600;
+  const Hh = 90;
+  const ys = pts.map((p) => p.change);
+  const lo = Math.min(0, ...ys);
+  const hi = Math.max(0, ...ys);
+  const Y = (v: number) => 4 + ((hi - v) / (hi - lo || 1)) * (Hh - 8);
+  const bw = W / Math.max(1, pts.length);
+  return (
+    <section className="card space-y-2 p-4">
+      <div className="flex flex-wrap items-baseline gap-x-2">
+        <h2 className="text-base font-semibold">稳定币供应</h2>
+        <span className="text-[12px] text-ink-3">{s.day.slice(5).replace("-", "/")} · DefiLlama，所有美元稳定币</span>
+      </div>
+      <p className="text-[14px] leading-relaxed">
+        稳定币总量 {fmtYi(s.total, false)}美元，30 天 <b className={s.change >= 0 ? "text-up" : "text-down"}>{fmtYi(s.change)}</b>（{s.pct >= 0 ? "+" : "−"}{Math.abs(s.pct * 100).toFixed(1)}%）
+        {s.movers.length > 0 && (
+          <>
+            ，{s.change < 0 ? "减" : "增"}得最多的是{" "}
+            {s.movers.map((m, i) => (
+              <span key={m.symbol}>
+                {i ? "、" : ""}
+                {m.symbol} {fmtYi(m.change)}
+              </span>
+            ))}
+          </>
+        )}
+        。{mode === "pro" && rank && <span className="text-ink-2">30 天变化{rank}。</span>}
+      </p>
+      {mode === "pro" && pts.length > 30 && (
+        <div>
+          <div className="text-[12px] text-ink-2">近一年每天的 30 天变化（绿 = 增加，红 = 减少）</div>
+          <svg viewBox={`0 0 ${W} ${Hh}`} className="h-24 w-full" preserveAspectRatio="none" role="img" aria-label="稳定币 30 天变化">
+            <line x1={0} x2={W} y1={Y(0)} y2={Y(0)} stroke="var(--text-3)" strokeWidth={1} vectorEffect="non-scaling-stroke" />
+            {pts.map((p, i) => (
+              <rect key={p.day} x={i * bw} width={Math.max(bw, 0.6)} y={Math.min(Y(0), Y(p.change))} height={Math.abs(Y(p.change) - Y(0))} fill={p.change >= 0 ? "var(--up)" : "var(--down)"} />
+            ))}
+          </svg>
+          <div className="flex justify-between text-[11px] text-ink-3">
+            <span>{pts[0].day}</span>
+            <span>
+              最低 {fmtYi(lo)} · 最高 {fmtYi(hi)}
+            </span>
+            <span>{pts[pts.length - 1].day}</span>
+          </div>
+        </div>
+      )}
+      <p className="text-[13px] leading-relaxed text-ink-3">{mode === "pro" ? s.fact : "稳定币多半跟着价格走：历史上明显减少之前 BTC 已经跌了一段，之后和平时没有可证明的差别（E49）。这一行不是征兆，只说明场内的钱最近在变多还是变少。"}</p>
     </section>
   );
 }

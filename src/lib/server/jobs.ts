@@ -173,6 +173,14 @@ async function tick() {
       }
       done("etfFlows");
     }
+    // 稳定币供应（ETF 买盘页一行，E49）：每 6 小时，第一次立刻
+    if (!getState("stable.daily") || due("stablecoins", 6 * HOUR)) {
+      const { syncStablecoins } = await import("../data/stablecoins.ts");
+      const r = await syncStablecoins();
+      // failures are logged and alerted inside
+      if (!r.error) logger.debug("datasource", "稳定币供应已更新", { ...r });
+      done("stablecoins");
+    }
     if (getState("job.premiumComplete") !== "1" || due("premiumHourly", HOUR - 60_000)) {
       const { syncPremiumHourly } = await import("../data/flows.ts");
       const r = await syncPremiumHourly({ budgetMs: 60_000 });

@@ -29,8 +29,9 @@
  *                                 watch turn with its outcome, triggered plans, a snapshot per --step
  *   spot [--sync]                 BTC spot valuation for the 现货囤币 page: the rulers now, the opinion zones as prices,
  *                                 the past episodes of each zone; --sync downloads the new days first
- *   flows [--sync]                the ETF 买盘 page: the latest ETF flow and its ranks, today's premarket premium Z and
- *                                 the Z table; --sync downloads the flows and the hourly premium history first
+ *   flows [--sync]                the ETF 买盘 page: the latest ETF flow and its ranks, the stablecoin supply line, today's
+ *                                 premarket premium Z and the Z table; --sync downloads the stablecoin supply, the flows
+ *                                 and the hourly premium history first
  */
 import fs from "node:fs";
 import { randomBytes } from "node:crypto";
@@ -504,8 +505,12 @@ async function main() {
     case "flows": {
       const { syncEtfFlows, syncPremiumHourly, samplePremium, flowsFreshness } = await import("../src/lib/data/flows.ts");
       const { buildFlowsPage } = await import("../src/lib/flows/page.ts");
+      const { syncStablecoins } = await import("../src/lib/data/stablecoins.ts");
+      const { stableLine, stableRankText } = await import("../src/lib/flows/stable.ts");
       const bj = (t: number) => new Date((t + 8 * 3600) * 1000).toISOString().slice(0, 16).replace("T", " ");
       if (rest.includes("--sync")) {
+        const sc = await syncStablecoins();
+        console.log(`稳定币供应：${sc.days} 天，最新 ${sc.lastDay ?? "—"}${sc.error ? `，出错：${sc.error}` : ""}`);
         const e = await syncEtfFlows();
         console.log(`ETF 流入：${e.days} 天，新增 ${e.added}，修正 ${e.revised}，最新 ${e.lastDay ?? "—"}${e.error ? `，出错：${e.error}` : ""}`);
         for (;;) {
@@ -533,6 +538,8 @@ async function main() {
       if (p.firstFlow !== n.flow) console.log(`  首次公布 ${yi(p.firstFlow)}，之后修正为 ${yi(n.flow)}`);
       console.log(`分基金：${p.funds.slice(0, 6).map((x) => `${x.name} ${yi(x.flow)}`).join("，") || "—"}`);
       console.log(p.turn ? `流向转变：${p.turn.title}` : "流向转变：最新一天不是（按默认门槛）");
+      if (p.stable) console.log(`稳定币（${p.stable.day}）：${stableLine(p.stable)}${stableRankText(p.stable.rank) ? `30 天变化${stableRankText(p.stable.rank)}。` : ""}\n  ${p.stable.fact}`);
+      else console.log("稳定币：还没下载到（或已过期），可以运行 signallight flows --sync");
       const r = p.radar;
       const zs = (z: number | null | undefined) => (z == null ? "—" : `${z >= 0 ? "+" : ""}${z.toFixed(2)}`);
       console.log(`\n盘前雷达（${r.day}，${r.phase}${r.weekend ? "，周末" : ""}）：Z ${zs(r.z)}${r.band ? `（${r.band}）` : ""}，溢价 ${r.prem == null ? "—" : `${(r.prem * 100).toFixed(4)}%`}；当天 ETF 净流入的历史比例 ${pc(r.inflowPct)}（所有日子 ${pc(r.baseInflowPct)}）`);
