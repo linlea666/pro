@@ -85,6 +85,10 @@ export function SettingsPanel() {
                 <span className="block text-xs text-ink-3">每分钟提前算好所有币种和周期的分析，访问时直接读取结果。服务器配置很低（单核）时可以关闭。</span>
               </span>
             </label>
+            <label className="flex items-start gap-2 text-sm">
+              <input type="checkbox" className="mt-1" checked={Boolean(draft["scenario.email"])} onChange={(e) => setDraft({ ...draft, "scenario.email": e.target.checked })} />
+              <span>博主预案 · BTC 小时形态邮件<span className="block text-xs text-ink-3">使用「邮件与告警」的 SMTP 和收件人。开启后，首次试高形态及重新试高后的形态在小时收盘后通知。</span></span>
+            </label>
             <div className="flex flex-wrap gap-2 border-t border-line pt-4">
               <button className={btnCls} disabled={busy} onClick={save}>保存设置</button>
               <button className={btnGhost} disabled={busy} onClick={() => maintenance("backup")}>立即备份数据库</button>

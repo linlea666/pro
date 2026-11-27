@@ -9,6 +9,7 @@ export const SETTING_DEFAULTS = {
   "log.archiveKeepWeeks": 52,
   "backup.keepDaily": 7,
   "precompute.enabled": true,
+  "scenario.email": false,
   "rate.publicPerMin": 60,
   "rate.replayPerMin": 20,
   /** market-cap zones someone published (JSON string of { source, date, zones }); see spot/opinion.ts */

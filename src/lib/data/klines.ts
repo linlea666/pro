@@ -242,7 +242,8 @@ export function pruneStoredKlines(nowSec = Date.now() / 1000): number {
   let removed = 0;
   for (const x of series) {
     const days = KEEP_DAYS[x.tf];
-    if (x.source === PRIMARY_SOURCE || x.source === MARK_SOURCE) {
+    // The BTC scenario replays its full path even when the active venue is a fallback.
+    if (x.source === PRIMARY_SOURCE || x.source === MARK_SOURCE || (x.coin === "BTC" && x.tf === "1h")) {
       if (days != null) removed += del.run(x.coin, x.tf, x.source, Math.floor(nowSec - days * 86400)).changes;
     } else {
       removed += del.run(x.coin, x.tf, x.source, x.last - FALLBACK_KEEP_BARS * TF_SECONDS[x.tf]).changes;

@@ -114,7 +114,9 @@ test("sources: perpetuals first; a fallback is stored as its own series and neve
 test("retention: fallback series keep only about the analysis window", () => {
   store("ETH", "1h", "okx-swap", Array.from({ length: 3000 }, (_, k) => bar(NOW - (2999 - k) * H)));
   store("ETH", "1h", "binance-futures", Array.from({ length: 3000 }, (_, k) => bar(NOW - (2999 - k) * H)));
+  store("BTC", "1h", "okx-swap", Array.from({ length: 3000 }, (_, k) => bar(NOW - (2999 - k) * H)));
   pruneStoredKlines(NOW);
+  assert.equal(readStored("BTC", "1h", "okx-swap", 5000).length, 3000, "BTC scenario can replay across the full year on fallback data");
   assert.equal(readStored("ETH", "1h", "okx-swap", 5000).length, 2501);
   assert.equal(readStored("ETH", "1h", "binance-futures", 5000).length, 3000, "the primary keeps 2 years of 1h");
 });
