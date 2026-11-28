@@ -105,7 +105,17 @@ build_release() { # build_release <branch or tag>
   local cpus=$(( $(nproc) <= 2 || mem_mb < 3000 ? 1 : $(nproc) - 1 ))
   local low="nice -n 15"
   command -v ionice >/dev/null && low="ionice -c3 $low"
-  if ! as_user bash -c "cd '$rel' && NEXT_TELEMETRY_DISABLED=1 SL_BUILD_CPUS=$cpus NODE_OPTIONS=--max-old-space-size=$heap $low npm run build --silent" >&2; then
+  # 2026-11-29: a build once exited 0 without writing .next/BUILD_ID (a worker died mid-build on the 1.6 GB server);
+  # switching to it took the site down until the health check rolled back. Check the output, retry once.
+  local try ok=0
+  for try in 1 2; do
+    if as_user bash -c "cd '$rel' && rm -rf .next && NEXT_TELEMETRY_DISABLED=1 SL_BUILD_CPUS=$cpus NODE_OPTIONS=--max-old-space-size=$heap $low npm run build --silent" >&2 \
+      && [ -s "$rel/.next/BUILD_ID" ]; then
+      ok=1; break
+    fi
+    [ "$try" = 1 ] && warn "构建没有生成完整的 .next（缺 BUILD_ID），再试一次…" >&2
+  done
+  if [ "$ok" != 1 ]; then
     rm -rf "$rel"; die "构建失败，正在运行的版本不受影响"
   fi
   chmod +x "$rel/scripts/"*.sh
