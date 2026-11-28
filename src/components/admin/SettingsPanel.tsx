@@ -20,6 +20,11 @@ const FIELDS: Field[] = [
   { key: "backup.keepDaily", label: "自动备份保留份数", hint: "每天自动备份一次数据库，超出份数的最旧备份会被删除", unit: "份", kind: "number" },
 ];
 
+const RANGE_FIELDS: Field[] = [
+  { key: "range.fpKeepDays", label: "逐笔足迹保留天数", hint: "5 分钟 × 价格档的足迹汇总超过这个天数每天删掉（箱体结束时的分档另存，不受影响）；BTC 每天约 1.2 万行（7–400）", unit: "天", kind: "number" },
+  { key: "range.fpBackfillDays", label: "逐笔归档往回补", hint: "后台子进程从币安公开归档往回补这么多天（一天约 40 MB 下载、几秒 CPU，低优先级）；0 = 只收实时（0–365）", unit: "天", kind: "number" },
+];
+
 const RATE_FIELDS: Field[] = [
   { key: "rate.publicPerMin", label: "公开接口限流", hint: "同一个 IP 每分钟最多请求分析、多周期、K 线、总览接口各多少次；超出返回“请求太频繁”（10–1000）", unit: "次/分钟", kind: "number" },
   { key: "rate.replayPerMin", label: "时光机回放限流", hint: "回放需要现场计算，比普通分析耗资源，单独限流（2–300）", unit: "次/分钟", kind: "number" },
@@ -85,6 +90,17 @@ export function SettingsPanel() {
                 <span className="block text-xs text-ink-3">每分钟提前算好所有币种和周期的分析，访问时直接读取结果。服务器配置很低（单核）时可以关闭。</span>
               </span>
             </label>
+            <h3 className="border-t border-line pt-4 text-sm font-semibold">震荡智能（量化指标）</h3>
+            <label className="flex cursor-pointer items-start gap-2 text-sm">
+              <input type="checkbox" className="mt-1" checked={Boolean(draft["range.enabled"])} onChange={(e) => setDraft({ ...draft, "range.enabled": e.target.checked })} />
+              <span>
+                开启震荡智能后台计算
+                <span className="block text-xs text-ink-3">每根 1 小时 / 4 小时 / 日线收盘后推进 BTC、ETH 的箱体和预警（关掉页面也照算）；BTC 另开逐笔采集（WebSocket，内存里只留当前 5 分钟），归档回补放低优先级子进程。顶部导航的“量化指标”只在开启后出现。</span>
+              </span>
+            </label>
+            {RANGE_FIELDS.map((f) => (
+              <FieldRow key={f.key} f={f} s={s} draft={draft} setDraft={setDraft} />
+            ))}
             <label className="flex items-start gap-2 text-sm">
               <input type="checkbox" className="mt-1" checked={Boolean(draft["scenario.email"])} onChange={(e) => setDraft({ ...draft, "scenario.email": e.target.checked })} />
               <span>博主预案 · BTC 小时形态邮件<span className="block text-xs text-ink-3">使用「邮件与告警」的 SMTP 和收件人。开启后，首次试高形态及重新试高后的形态在小时收盘后通知。</span></span>
@@ -102,6 +118,7 @@ export function SettingsPanel() {
       <MailForm />
       <WatchAlertForm />
       <FlowAlertForm />
+      <RangeAlertForm />
       <PasswordForm />
     </div>
   );
@@ -488,6 +505,111 @@ function PasswordForm() {
         <button className={`${btnCls} w-fit`}>修改密码</button>
       </form>
       <p className="mt-3 text-xs text-ink-3">忘记密码时，在服务器上执行 <code>sudo signallight admin</code> 重置。</p>
+    </section>
+  );
+}
+
+type RangeAlertConfig = { enabled: boolean; coins: string[]; tfs: string[]; formed: boolean; warn: boolean; breakout: boolean; invalid: boolean; to: string[]; dailyCap: number; siteUrl: string };
+type RangeAlertBody = { config: RangeAlertConfig; coins: string[]; tfs: string[]; mailTo: string[] };
+const RANGE_TF_NAME: Record<string, string> = { "1h": "1 小时", "4h": "4 小时", "1d": "日线" };
+
+/** 震荡智能邮件提醒：成箱 / 方向明确 / 收盘突破，按周期收盘发；用上面的 SMTP */
+function RangeAlertForm() {
+  const [b, setB] = useState<RangeAlertBody | null>(null);
+  const [form, setForm] = useState({ enabled: false, coins: ["BTC"], tfs: ["4h", "1d"], formed: true, warn: true, breakout: true, invalid: false, to: "", dailyCap: 10, siteUrl: "" });
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const load = (x: RangeAlertBody) => {
+    setB(x);
+    const c = x.config;
+    setForm({ ...c, to: c.to.join("\n"), siteUrl: c.siteUrl || (typeof window !== "undefined" ? window.location.origin : "") });
+  };
+  useEffect(() => {
+    fetch("/api/admin/range-alert")
+      .then((r) => r.json())
+      .then(load);
+  }, []);
+  const post = async (action: "save" | "test") => {
+    setBusy(true);
+    setMsg(null);
+    const r = await fetch("/api/admin/range-alert", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action, ...form }) });
+    const x = await r.json();
+    setBusy(false);
+    if (!r.ok) return setMsg({ ok: false, text: x.error });
+    if (action === "save") load(x);
+    setMsg({ ok: true, text: x.message });
+  };
+  const set = (k: keyof typeof form, v: unknown) => setForm({ ...form, [k]: v });
+  const flip = (k: "coins" | "tfs", id: string) => set(k, form[k].includes(id) ? form[k].filter((x) => x !== id) : [...form[k], id]);
+  const row = "grid gap-2 sm:grid-cols-[200px_1fr] sm:items-center";
+  const kinds: [keyof typeof form, string, string][] = [
+    ["formed", "新箱体形成", "上沿、下沿、中轴、振幅"],
+    ["warn", "方向变明确（首次冻结预警：倾向上破 / 下破）", "蓄势分、有效期到哪根、收盘确认价、用的是逐笔足迹（J0）还是 K 线主动买入量（J0t）"],
+    ["breakout", "收盘上破 / 跌破箱体", "旧边界、突破幅度、回踩观察价、失效条件"],
+    ["invalid", "预警观察取消、突破后失效", "默认关：只是状态变化"],
+  ];
+  return (
+    <section className="card p-4">
+      <h2 className="mb-1 text-[15px] font-semibold">震荡智能邮件提醒</h2>
+      <p className="mb-3 text-xs text-ink-3">
+        选中的周期收盘后（BTC 等逐笔足迹落库，约 1–3 分钟）发出。同一事件只发一次，同一轮几条合成一封；刚开启的第一轮只记录不发；补算出来的旧事件不发。要先在上面打开“震荡智能后台计算”。都是研究信号，不构成开仓信号。
+      </p>
+      {!b ? (
+        <div className="h-32 animate-pulse rounded bg-panel-2" />
+      ) : (
+        <div className="space-y-3">
+          <div className={row}>
+            <span className="text-sm">提醒哪些情况</span>
+            <div className="space-y-1 text-sm">
+              {kinds.map(([k, name, hint]) => (
+                <label key={k} className="flex cursor-pointer items-start gap-2">
+                  <input type="checkbox" className="mt-1" checked={Boolean(form[k])} onChange={(e) => set(k, e.target.checked)} />
+                  <span>
+                    {name}
+                    <span className="block text-xs text-ink-3">{hint}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+          </div>
+          <div className={row}>
+            <span className="text-sm">币 / 周期</span>
+            <div className="flex flex-wrap gap-1.5">
+              {b.coins.map((id) => (
+                <button key={id} type="button" className="chip" data-active={form.coins.includes(id)} onClick={() => flip("coins", id)}>{id}</button>
+              ))}
+              <span className="mx-1 text-ink-3">·</span>
+              {b.tfs.map((id) => (
+                <button key={id} type="button" className="chip" data-active={form.tfs.includes(id)} onClick={() => flip("tfs", id)}>{RANGE_TF_NAME[id] ?? id}</button>
+              ))}
+            </div>
+          </div>
+          <div className={row}>
+            <label className="text-sm" htmlFor="ra-to">收件邮箱</label>
+            <textarea id="ra-to" rows={2} className={inputCls} placeholder={b.mailTo.length ? `留空 = 告警收件人（${b.mailTo.join("、")}）` : "每行一个，最多 10 个"} value={form.to} onChange={(e) => set("to", e.target.value)} />
+          </div>
+          <div className={row}>
+            <label className="text-sm" htmlFor="ra-cap">每天最多</label>
+            <div className="flex items-center gap-2">
+              <input id="ra-cap" type="number" className={`${inputCls} max-w-24`} value={form.dailyCap} onChange={(e) => set("dailyCap", Math.round(+e.target.value))} />
+              <span className="text-xs text-ink-3">封（北京时间按天算，1–100）</span>
+            </div>
+          </div>
+          <div className={row}>
+            <label className="text-sm" htmlFor="ra-url">网站地址（邮件里的链接）</label>
+            <input id="ra-url" className={inputCls} placeholder="例如 http://1.2.3.4:3000，留空不带链接" value={form.siteUrl} onChange={(e) => set("siteUrl", e.target.value)} />
+          </div>
+          <label className="flex cursor-pointer items-center gap-2 text-sm">
+            <input type="checkbox" checked={form.enabled} onChange={(e) => set("enabled", e.target.checked)} />
+            开启震荡智能邮件提醒
+          </label>
+          {msg && <p className={`rounded-lg px-3 py-2 text-[13px] ${msg.ok ? "bg-up-soft text-up" : "bg-down-soft text-down"}`}>{msg.text}</p>}
+          <div className="flex flex-wrap gap-2 border-t border-line pt-4">
+            <button className={btnCls} disabled={busy} onClick={() => post("save")}>保存震荡智能提醒</button>
+            <button className={btnGhost} disabled={busy} onClick={() => post("test")}>发一封测试提醒</button>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

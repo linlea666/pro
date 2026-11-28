@@ -5,6 +5,7 @@ import { Logo } from "@/components/Logo";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { ErrorReporter } from "@/components/ErrorReporter";
 import { Tracker } from "@/components/Tracker";
+import { IndicatorsNavLink } from "@/components/IndicatorsNavLink";
 
 export const metadata: Metadata = {
   title: "信号灯 SignalLight — 看得懂的加密行情分析",
@@ -44,6 +45,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <Link href="/coin/BTC" className="rounded-lg px-1.5 py-1.5 text-ink-2 sm:px-3 hover:bg-panel-2 hover:text-ink">分析<span className="hidden sm:inline">工作台</span></Link>
               <Link href="/watch" className="rounded-lg px-1.5 py-1.5 text-ink-2 sm:px-3 hover:bg-panel-2 hover:text-ink"><span className="hidden sm:inline">实时</span>盯盘</Link>
               <Link href="/scenarios" className="rounded-lg px-1.5 py-1.5 text-ink-2 sm:px-3 hover:bg-panel-2 hover:text-ink">博主预案</Link>
+              <IndicatorsNavLink />
               <Link href="/roll" className="rounded-lg px-1.5 py-1.5 text-ink-2 sm:px-3 hover:bg-panel-2 hover:text-ink">滚仓<span className="hidden sm:inline">助手</span></Link>
               <Link href="/moves" className="rounded-lg px-1.5 py-1.5 text-ink-2 sm:px-3 hover:bg-panel-2 hover:text-ink">涨跌<span className="hidden sm:inline">统计</span></Link>
               <Link href="/spot" className="rounded-lg px-1.5 py-1.5 text-ink-2 sm:px-3 hover:bg-panel-2 hover:text-ink">囤币</Link>

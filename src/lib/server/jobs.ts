@@ -208,7 +208,7 @@ async function tick() {
     }
     // research reports: weekly, once the long history is in place. A failed run is not retried every tick;
     // it alerts, and `signallight research` reruns it by hand.
-    if (!g.__slResearch && getState("job.historyComplete") === "1" && due("research", 7 * DAY)) {
+    if (!g.__slResearch && !g.__slRangeChild && getState("job.historyComplete") === "1" && due("research", 7 * DAY)) {
       g.__slResearch = true;
       busy.__slJobBusy = true;
       try {
@@ -240,7 +240,7 @@ async function tick() {
   }
 }
 
-const g = globalThis as unknown as { __slJobs?: NodeJS.Timeout; __slResearch?: boolean };
+const g = globalThis as unknown as { __slJobs?: NodeJS.Timeout; __slResearch?: boolean; __slRangeChild?: boolean };
 
 const RESEARCH_HEAP_MB = 768;
 const RESEARCH_TIMEOUT_MS = 60 * 60_000;
@@ -286,6 +286,7 @@ export function startJobs() {
   import("./watchalert.ts").then((m) => m.startWatchAlerts()).catch((e) => logger.error("system", "盯盘提醒启动失败", { error: e }));
   import("./scenarioalert.ts").then(m => m.startScenarioAlerts()).catch(e => logger.error("system", "博主预案提醒启动失败", { error: e }));
   import("./rollalert.ts").then((m) => m.startRollAlerts()).catch((e) => logger.error("system", "滚仓提醒启动失败", { error: e }));
+  import("./rangejob.ts").then((m) => m.startRangeJobs()).catch((e) => logger.error("system", "震荡智能后台启动失败", { error: e }));
   import("../data/flows.ts").then((m) => m.startPremiumSampler()).catch((e) => logger.error("system", "溢价采样启动失败", { error: e }));
   g.__slJobs = setInterval(tick, 10 * 60 * 1000);
   g.__slJobs.unref?.();

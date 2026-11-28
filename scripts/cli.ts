@@ -29,6 +29,11 @@
  *                                 watch turn with its outcome, triggered plans, a snapshot per --step
  *   spot [--sync]                 BTC spot valuation for the 现货囤币 page: the rulers now, the opinion zones as prices,
  *                                 the past episodes of each zone; --sync downloads the new days first
+ *   range [--coin BTC] [--tf 4h] [--advance] [--verify] [--sync-trades] [--events N]
+ *                                 震荡智能：the box, the warning, the data coverage now; --advance steps it to the
+ *                                 latest close first, --verify replays from the oldest checkpoint and compares the
+ *                                 stored events, --sync-trades downloads the aggTrades archive (footprint) first
+ *   range-job                     internal: archive backfill / recheck and cleanup; the scheduler runs it as a child
  *   flows [--sync]                the ETF 买盘 page: the latest ETF flow and its ranks, the stablecoin supply line, today's
  *                                 premarket premium Z and the Z table; --sync downloads the stablecoin supply, the flows
  *                                 and the hourly premium history first
@@ -214,6 +219,58 @@ async function main() {
       if (!kind || kind === "patterns") reports.push(await patternsReport(engine, { paramsVersion: version }));
       for (const r of reports) printReport(r, saveReport(r), rest.includes("--all"));
       console.log("\n优势单位 R（1R = 入场时 1 倍 ATR），已扣成本，对比同期随机对照。");
+      break;
+    }
+    case "range": {
+      const { advanceRange, currentLineage, readEvents, readSnapshot, verifyRange, RANGE_TFS } = await import("../src/lib/range/live.ts");
+      const { footprintCoverage } = await import("../src/lib/data/footprint.ts");
+      const { TF_SECONDS } = await import("../src/lib/types.ts");
+      const coin = (opt("coin") ?? "BTC").toUpperCase();
+      const tfs = (opt("tf") ? [opt("tf")] : RANGE_TFS) as import("../src/lib/types.ts").Timeframe[];
+      const bj = (t: number | null) => (t == null ? "—" : new Date((t + 8 * 3600) * 1000).toISOString().slice(0, 16).replace("T", " "));
+      const fp = (x: number | null | undefined) => (x == null ? "—" : x >= 1000 ? x.toFixed(1) : String(Math.round(x * 100) / 100));
+      if (rest.includes("--sync-trades")) {
+        const { syncFootprintArchive } = await import("../src/lib/server/rangejob.ts");
+        const r = await syncFootprintArchive(coin, { budgetMs: 6 * 3600_000 });
+        console.log(`逐笔归档：${r.days} 天，修订 ${r.revised} 根，对账 ${r.reconciled} 根（超出 1% 的 ${r.mismatched} 根），归档缺 ${r.missing.join("、") || "无"}，${Math.round(r.ms / 1000)} 秒`);
+      }
+      const cov = footprintCoverage(coin);
+      console.log(`${coin} 逐笔足迹：${cov.n ? `${bj(cov.first)} – ${bj(cov.last)}，${cov.n} 根 5 分钟（完整 ${cov.valid}，不完整 ${cov.partial}，修订过 ${cov.revised}），${cov.rows} 行分档` : "没有"}`);
+      for (const tf of tfs) {
+        if (rest.includes("--advance")) {
+          const r = await advanceRange(coin, tf);
+          console.log(`推进 ${tf}：${r.bars} 根，${r.events.length} 个事件，${r.ms} 毫秒${r.created ? "（新建）" : ""}`);
+        }
+        const lin = currentLineage(coin, tf);
+        if (!lin) {
+          console.log(`\n${coin} ${tf}：还没有计算（打开后台开关，或加 --advance）`);
+          continue;
+        }
+        const s = readSnapshot(lin.lineage);
+        console.log(`\n${coin} ${tf}：算到 ${bj(lin.lastT + TF_SECONDS[tf])} 收盘（北京时间） · ${lin.lineage}`);
+        if (s?.active) {
+          const w = s.j0.data ? s.j0 : s.j0t;
+          console.log(`  箱体 ${fp(s.lo)} – ${fp(s.hi)}（中轴 ${fp(s.mid)}，POC ${fp(s.poc)}），${s.zone} ${s.locationPct?.toFixed(0)}%，箱龄 ${s.age} 根，振幅 ${s.widthPct?.toFixed(2)}%`);
+          console.log(`  ${s.j0.data ? "J0" : "J0t"}：${w.stage}，方向 ${w.raw ?? "缺数"}，蓄势 ${w.score?.toFixed(0) ?? "—"} 分，风险 ${w.risk}${w.frozen ? `；冻结预警 ${w.frozen > 0 ? "上破" : "下破"}（${bj(w.at)}，${w.outcome === 1 ? `剩 ${w.left} 根` : ["", "", "限时同向", "限时反向", "超时"][w.outcome]}）` : ""}`);
+          console.log(`  覆盖：足迹 ${s.coverage?.toFixed(0) ?? "—"}%，tbv ${s.tbCoverage?.toFixed(0) ?? "—"}%；模型 ${Object.entries(s.models).map(([k, v]) => `${k}:${v ?? "缺"}`).join(" ")}`);
+        } else if (s) console.log(`  没有箱体；参考压力 ${fp(s.ref?.res)} / 支撑 ${fp(s.ref?.sup)}${s.follow ? `；突破后跟踪 状态 ${s.follow.state}` : ""}`);
+        const n = Number(opt("events") ?? 8);
+        for (const e of readEvents(lin.lineage, { limit: n })) console.log(`  ${bj(e.t + TF_SECONDS[tf])} ${e.type}${e.model ? `/${e.model}` : ""}${e.dir ? (e.dir > 0 ? " ↑" : " ↓") : ""} @ ${fp(e.price)}`);
+        if (rest.includes("--verify")) {
+          const v = verifyRange(coin, tf);
+          console.log(`  重放校验：从 ${bj(v?.from ?? null)} 起 ${v?.bars} 根，库里 ${v?.stored} 条 / 重放 ${v?.replayed} 条，差异 ${v?.mismatches.length}`);
+          for (const m of v?.mismatches.slice(0, 5) ?? []) console.log(`    ${m.boxId}:${m.seq} 库里 ${m.stored ?? "无"} / 重放 ${m.replayed ?? "无"}`);
+        }
+      }
+      console.log("\n研究信号，历史上没有证明优势，不构成开仓信号。");
+      break;
+    }
+    case "range-job": {
+      // internal: the range scheduler runs this in a child process (archive backfill / recheck, cleanup)
+      const { runRangeMaintenance } = await import("../src/lib/server/rangejob.ts");
+      const { logger } = await import("../src/lib/server/log.ts");
+      const r = await runRangeMaintenance();
+      logger.info("engine", "震荡智能维护完成", { archive: r.archive.map((x) => ({ coin: x.coin, days: x.days, revised: x.revised, mismatched: x.mismatched, missing: x.missing.length, complete: x.complete })), pruned: r.pruned });
       break;
     }
     case "research-job": {

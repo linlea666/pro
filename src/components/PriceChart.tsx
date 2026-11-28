@@ -12,6 +12,9 @@ import {
   createChart,
   createSeriesMarkers,
   type IChartApi,
+  type ISeriesApi,
+  type ISeriesPrimitive,
+  type SeriesAttachedParameter,
   type SeriesMarker,
   type Time,
   type UTCTimestamp,
@@ -51,12 +54,27 @@ export interface Segment {
   dashed?: boolean;
 }
 
-/** A shaded price band across the whole chart (e.g. a range's low and high). */
+/** A shaded price band across the whole chart (e.g. a range's low and high), or only from `from` to `to` (bar times). */
 export interface Band {
   lo: number;
   hi: number;
   /** fill colour, with alpha */
   color: string;
+  from?: number;
+  to?: number;
+}
+
+/** A horizontal volume profile drawn from bar `t0` to the right, at most `share` of the way to `t1`. */
+export interface ProfileSpec {
+  t0: number;
+  t1: number;
+  lo: number;
+  hi: number;
+  /** volume per bin, bottom first */
+  bins: number[];
+  /** colour per bin */
+  colors: string[];
+  share?: number;
 }
 
 export interface SubPane {
@@ -80,6 +98,7 @@ interface Props {
   segments?: Segment[];
   panes?: SubPane[];
   bands?: Band[];
+  profiles?: ProfileSpec[];
   showVolume?: boolean;
   /** bars visible initially */
   initialBars?: number;
@@ -87,6 +106,61 @@ interface Props {
 }
 
 const NO_BANDS: Band[] = [];
+const NO_PROFILES: ProfileSpec[] = [];
+
+type BitmapTarget = { useBitmapCoordinateSpace: (f: (s: { context: CanvasRenderingContext2D; horizontalPixelRatio: number; verticalPixelRatio: number }) => void) => void };
+
+/** Draws `ProfileSpec`s on the price pane (lightweight-charts series primitive). */
+class ProfilePrimitive implements ISeriesPrimitive<Time> {
+  profiles: ProfileSpec[];
+  toTime: (t: number) => Time;
+  chart: IChartApi | null = null;
+  series: ISeriesApi<"Candlestick"> | null = null;
+  constructor(profiles: ProfileSpec[], toTime: (t: number) => Time) {
+    this.profiles = profiles;
+    this.toTime = toTime;
+  }
+  attached(p: SeriesAttachedParameter<Time>) {
+    this.chart = p.chart as IChartApi;
+    this.series = p.series as ISeriesApi<"Candlestick">;
+  }
+  detached() {
+    this.chart = null;
+    this.series = null;
+  }
+  updateAllViews() {}
+  paneViews() {
+    return [
+      {
+        renderer: () => ({
+          draw: (target: BitmapTarget) => {
+            const chart = this.chart, series = this.series;
+            if (!chart || !series) return;
+            target.useBitmapCoordinateSpace(({ context: ctx, horizontalPixelRatio: hr, verticalPixelRatio: vr }) => {
+              for (const p of this.profiles) {
+                const x0 = chart.timeScale().timeToCoordinate(this.toTime(p.t0));
+                const x1 = chart.timeScale().timeToCoordinate(this.toTime(p.t1));
+                if (x0 == null || x1 == null) continue;
+                const maxW = Math.max(4, (x1 - x0) * (p.share ?? 0.3));
+                const max = Math.max(...p.bins);
+                if (!(max > 0)) continue;
+                const step = (p.hi - p.lo) / p.bins.length;
+                p.bins.forEach((v, j) => {
+                  const yTop = series.priceToCoordinate(p.lo + (j + 1) * step);
+                  const yBot = series.priceToCoordinate(p.lo + j * step);
+                  if (yTop == null || yBot == null) return;
+                  ctx.fillStyle = p.colors[j];
+                  const h = Math.max(1, (yBot - yTop) * vr - 1);
+                  ctx.fillRect(Math.round(x0 * hr), Math.round(yTop * vr), Math.round((maxW * v * hr) / max), h);
+                });
+              }
+            });
+          },
+        }),
+      },
+    ];
+  }
+}
 
 /** Shift UTC timestamps so the time axis reads in the viewer's local time. */
 const tzShift = () => -new Date().getTimezoneOffset() * 60;
@@ -101,7 +175,7 @@ const fmtTime = (t: number) => {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 };
 
-export function PriceChart({ candles, height = 440, lines = [], priceLines = [], markers = [], segments = [], panes = [], bands = NO_BANDS, showVolume = true, initialBars = 160, onPick }: Props) {
+export function PriceChart({ candles, height = 440, lines = [], priceLines = [], markers = [], segments = [], panes = [], bands = NO_BANDS, profiles = NO_PROFILES, showVolume = true, initialBars = 160, onPick }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const [hover, setHover] = useState<{ c: Candle; extras: { title: string; color: string; v: number | null }[] } | null>(null);
@@ -228,8 +302,9 @@ export function PriceChart({ candles, height = 440, lines = [], priceLines = [],
         lastValueVisible: false,
         crosshairMarkerVisible: false,
       });
-      s.setData(candles.map((c) => ({ time: T(c.t), value: b.hi })));
+      s.setData(candles.map((c) => (b.from != null && c.t < b.from) || (b.to != null && c.t > b.to) ? { time: T(c.t) } : { time: T(c.t), value: b.hi }));
     }
+    if (profiles.length) main.attachPrimitive(new ProfilePrimitive(profiles, (t) => T(t) as Time));
 
     for (const pl of priceLines) {
       main.createPriceLine({ price: pl.price, color: pl.color, lineWidth: pl.width ?? 1, lineStyle: pl.dashed === false ? LineStyle.Solid : LineStyle.Dashed, axisLabelVisible: true, title: pl.title });
@@ -294,7 +369,7 @@ export function PriceChart({ candles, height = 440, lines = [], priceLines = [],
       chartRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [candles, lines, priceLines, markers, segments, panes, bands, height, showVolume, themeTick, future]);
+  }, [candles, lines, priceLines, markers, segments, panes, bands, profiles, height, showVolume, themeTick, future]);
 
   const last = candles[candles.length - 1];
   const shown = hover?.c ?? last;

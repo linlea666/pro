@@ -10,6 +10,10 @@ export const SETTING_DEFAULTS = {
   "backup.keepDaily": 7,
   "precompute.enabled": true,
   "scenario.email": false,
+  /** 震荡智能（量化指标）：开关、逐笔足迹保留天数、往回补的天数 */
+  "range.enabled": false,
+  "range.fpKeepDays": 120,
+  "range.fpBackfillDays": 90,
   "rate.publicPerMin": 60,
   "rate.replayPerMin": 20,
   /** market-cap zones someone published (JSON string of { source, date, zones }); see spot/opinion.ts */
