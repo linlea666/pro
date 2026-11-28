@@ -266,3 +266,33 @@ test("aggTrade: buyer-is-maker means taker SELL; duplicates are not counted twic
   addTrade(bars, { ...buy, id: 3533987390 }, 5, seen);
   assert.equal(completeness(b, null).status, "partial");
 });
+
+test("backtest: a hand-computed 1x trade with fees, slippage on both sides and settled funding", async () => {
+  const { tradeReturn } = await import("../src/lib/range/research.ts");
+  // long 100 → 110, slip 0.02%: fill 100.02, exit 109.978; fee 0.06% of (100.02 + 109.978) / 100; funding +0.01% × 3 paid by the long
+  const r = tradeReturn(1, 100, 110, 0.06, 0.02, [0.0001, 0.0001, 0.0001]);
+  const gross = (109.978 - 100.02) / 100, fees = (0.0006 * (100.02 + 109.978)) / 100, fund = -0.0003;
+  assert.ok(Math.abs(r.retPct - 100 * (gross - fees + fund)) < 1e-9);
+  assert.ok(Math.abs(r.fundingPct! - -0.03) < 1e-12);
+  // short receives positive funding; no funding data → null, not 0
+  const s = tradeReturn(-1, 100, 90, 0.06, 0.02, null);
+  assert.equal(s.fundingPct, null);
+  assert.ok(Math.abs(s.retPct - 100 * ((-1 * (90 * 1.0002 - 100 * 0.9998)) / 100 - (0.0006 * (100 * 0.9998 + 90 * 1.0002)) / 100)) < 1e-9);
+});
+
+test("research: same engine, boxes and warnings add up, splits are chronological, trades never overlap per model", async () => {
+  const { rangeResearch } = await import("../src/lib/range/research.ts");
+  const c: Candle[] = [];
+  for (let k = 0; k < 6; k++) c.push(...series().map((x) => ({ ...x, t: x.t + k * 130 * 3600 })));
+  const r = rangeResearch({ coin: "T", tf: "1h", candles: c });
+  assert.equal(r.boxes.closed + r.boxes.censored, r.boxes.all);
+  for (const m of ["J0", "J0t", "LUX"] as const) {
+    const w = r.warnings.all[m];
+    assert.equal(w.hit + w.wrong + w.timeout + w.censored, w.issued, m);
+  }
+  assert.ok(r.cuts.valid < r.cuts.test);
+  const byModel = new Map<string, { entryIdx: number; exitIdx: number }[]>();
+  for (const t of r.tradeList) (byModel.get(t.model) ?? byModel.set(t.model, []).get(t.model)!).push(t);
+  for (const ts of byModel.values()) for (let k = 1; k < ts.length; k++) assert.ok(ts[k].entryIdx > ts[k - 1].exitIdx - 1);
+  assert.equal(r.warnings.all.J0.issued, 0, "no footprint → no J0 warning");
+});

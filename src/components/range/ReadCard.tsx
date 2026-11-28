@@ -33,7 +33,8 @@ function headline(st: RangeStateView): string {
     return `${bj(w.at)} 收盘首次出现${dir}预警（${Math.round(w.frozenScore ?? 0)} 分），还剩 ${w.left} 根有效。等${at}才算突破，注意反向风险${w.invalid ? "（之后条件已变，观察取消，原预测照样结算）" : ""}。`;
   }
   if (w.stage === "流向分歧") return `价格在箱体${s.zone}，区内和近期的主动成交方向相反，暂无明确方向。观察${edge}。`;
-  if (w.stage === "风险过滤") return `价格在箱体${s.zone}，方向条件有了，但${w.risk}，暂不发新预警。观察${edge}。`;
+  if (w.stage === "风险过滤" && (w.raw === 1 || w.raw === -1)) return `价格在箱体${s.zone}，主动成交${w.raw === 1 ? "偏买" : "偏卖"}，但${w.risk}，暂不发新预警。观察${edge}。`;
+  if (w.stage === "风险过滤") return `价格在箱体${s.zone}，成交力量接近均衡，暂无明确方向；这根${w.risk}，即使有方向也会暂缓预警。观察${edge}。`;
   if (w.stage === "突破观察" || w.stage === "方向酝酿") return `价格在箱体${s.zone}，主动成交${w.raw === 1 ? "偏买" : "偏卖"}（${w.stage}），蓄势 ${Math.round(w.score ?? 0)} 分，还没到 ${st.rules.jointCut} 分的预警线。观察${edge}。`;
   return `价格在箱体${s.zone}，成交力量接近均衡，暂无明确方向。观察${edge}；不构成开仓信号。`;
 }

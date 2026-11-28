@@ -234,6 +234,18 @@ async function main() {
         const r = await syncFootprintArchive(coin, { budgetMs: 6 * 3600_000 });
         console.log(`逐笔归档：${r.days} 天，修订 ${r.revised} 根，对账 ${r.reconciled} 根（超出 1% 的 ${r.mismatched} 根），归档缺 ${r.missing.join("、") || "无"}，${Math.round(r.ms / 1000)} 秒`);
       }
+      if (rest.includes("--backtest")) {
+        const { runBacktest } = await import("../src/lib/range/backtests.ts");
+        for (const tf of tfs) {
+          const { id, report: r } = runBacktest({ coin, tf, feePct: opt("fee") ? Number(opt("fee")) : undefined, slipPct: opt("slip") ? Number(opt("slip")) : undefined });
+          const pr = (m: "J0" | "J0t" | "LUX") => {
+            const w = r.warnings.all[m], s = r.trades[m].all as { n: number; edgeR?: number | null; t?: number | null };
+            return `${m} 预警 ${w.issued}（同向 ${w.hit} / 反向 ${w.wrong} / 超时 ${w.timeout}，限时准确 ${w.timedAccuracy ?? "—"}%），回测 ${s.n} 笔 对随机 ${s.edgeR ?? "—"}R`;
+          };
+          console.log(`回测 ${coin} ${tf}：实验 ${id}，箱体 ${r.boxes.closed} 个；${pr("J0")}；${pr("J0t")}；${pr("LUX")}`);
+        }
+        break;
+      }
       const cov = footprintCoverage(coin);
       console.log(`${coin} 逐笔足迹：${cov.n ? `${bj(cov.first)} – ${bj(cov.last)}，${cov.n} 根 5 分钟（完整 ${cov.valid}，不完整 ${cov.partial}，修订过 ${cov.revised}），${cov.rows} 行分档` : "没有"}`);
       for (const tf of tfs) {
