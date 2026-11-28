@@ -16,7 +16,7 @@ test("migration 13: the ETF flow and premium tables on a v12 database", () => {
   migrate(old, 12);
   migrate(old);
   assert.equal(old.pragma("user_version", { simple: true }), SCHEMA_VERSION);
-  assert.equal(SCHEMA_VERSION, 13);
+  assert.ok(SCHEMA_VERSION >= 13);
   old.prepare("INSERT INTO etf_flows (day, flow, first_flow, first_at, updated_at) VALUES ('2026-10-21', 1, 1, 1, 1)").run();
   old.prepare("INSERT INTO premium_hourly (t, cb) VALUES (1, 2)").run();
   old.prepare("INSERT INTO premium_hourly (t, bn) VALUES (1, 3) ON CONFLICT(t) DO UPDATE SET bn = excluded.bn").run();

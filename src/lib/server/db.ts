@@ -234,6 +234,99 @@ const MIGRATIONS: string[] = [
     usdt REAL NOT NULL
   ) WITHOUT ROWID;
   `,
+  // 14: 震荡智能 V4.0 (量化指标). Footprint = real taker trades (Binance aggTrades) summed per 5-minute bar and price
+  // bucket; the range engine's checkpoints, append-only events, finished boxes, recent snapshots and backtests.
+  // New tables only: an older release rolled back onto this database ignores them (docs/RANGE.md has the DROP lines).
+  `
+  CREATE TABLE footprint_bars (
+    coin TEXT NOT NULL,
+    source TEXT NOT NULL,
+    t INTEGER NOT NULL,
+    first_id INTEGER,
+    last_id INTEGER,
+    n INTEGER NOT NULL,
+    buy REAL NOT NULL,
+    sell REAL NOT NULL,
+    gaps INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL,
+    reason TEXT,
+    origin TEXT NOT NULL,
+    available_at INTEGER NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (coin, source, t)
+  ) WITHOUT ROWID;
+  CREATE TABLE footprint_rows (
+    coin TEXT NOT NULL,
+    source TEXT NOT NULL,
+    t INTEGER NOT NULL,
+    bucket INTEGER NOT NULL,
+    buy REAL NOT NULL,
+    sell REAL NOT NULL,
+    PRIMARY KEY (coin, source, t, bucket)
+  ) WITHOUT ROWID;
+  CREATE TABLE range_state (
+    lineage TEXT PRIMARY KEY,
+    coin TEXT NOT NULL,
+    tf TEXT NOT NULL,
+    config TEXT NOT NULL,
+    data_version TEXT NOT NULL,
+    anchor_t INTEGER NOT NULL,
+    last_t INTEGER NOT NULL,
+    state TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE TABLE range_checkpoints (
+    lineage TEXT NOT NULL,
+    t INTEGER NOT NULL,
+    state TEXT NOT NULL,
+    PRIMARY KEY (lineage, t)
+  ) WITHOUT ROWID;
+  CREATE TABLE range_events (
+    lineage TEXT NOT NULL,
+    box_id INTEGER NOT NULL,
+    seq INTEGER NOT NULL,
+    t INTEGER NOT NULL,
+    type TEXT NOT NULL,
+    model TEXT,
+    dir INTEGER,
+    price REAL NOT NULL,
+    data TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (lineage, box_id, seq)
+  ) WITHOUT ROWID;
+  CREATE INDEX range_events_t ON range_events(lineage, t);
+  CREATE TABLE range_boxes (
+    lineage TEXT NOT NULL,
+    box_id INTEGER NOT NULL,
+    start_t INTEGER NOT NULL,
+    hi REAL NOT NULL,
+    lo REAL NOT NULL,
+    end_t INTEGER,
+    end_dir INTEGER,
+    data TEXT NOT NULL,
+    PRIMARY KEY (lineage, box_id)
+  ) WITHOUT ROWID;
+  CREATE TABLE range_snapshots (
+    lineage TEXT NOT NULL,
+    t INTEGER NOT NULL,
+    data TEXT NOT NULL,
+    PRIMARY KEY (lineage, t)
+  ) WITHOUT ROWID;
+  CREATE TABLE range_backtests (
+    id TEXT PRIMARY KEY,
+    created_at INTEGER NOT NULL,
+    status TEXT NOT NULL,
+    params TEXT NOT NULL,
+    report TEXT,
+    error TEXT
+  );
+  CREATE TABLE range_backtest_trades (
+    run_id TEXT NOT NULL,
+    k INTEGER NOT NULL,
+    data TEXT NOT NULL,
+    PRIMARY KEY (run_id, k)
+  ) WITHOUT ROWID;
+  `,
 ];
 
 let db: Database.Database | null = null;
