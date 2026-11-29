@@ -64,7 +64,7 @@ export function HealthCard({ state, mode }: { state: RangeStateView; mode: Mode 
         </div>
       </div>
       <p className="mt-2 text-[11px] leading-relaxed text-ink-3">
-        足迹来自币安永续逐笔主动成交（aggTrades），按 5 分钟 × 固定价格档汇总，和同一根 K 线的成交量、主动买入量逐根对账（误差超过 1% 的根不用）。持仓量、资金费只在副图和研究里作诊断，不参与正式预警。
+        足迹来自币安永续逐笔主动成交（aggTrades），按 5 分钟 × 固定价格档汇总，和同一根 K 线的成交量、主动买入量逐根对账（误差超过 3% 的根不用）。持仓量、资金费只在副图和研究里作诊断，不参与正式预警。
       </p>
     </details>
   );

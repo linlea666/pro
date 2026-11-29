@@ -9,7 +9,7 @@ import { getSetting, getState, setState } from "./settings.ts";
 import { getDb } from "./db.ts";
 import { advanceRange, currentLineage, RANGE_COINS, RANGE_TFS, verifyRange } from "../range/live.ts";
 import { FP_COINS } from "../range/rules.ts";
-import { archiveDay, completeness, pruneFootprint, readFpBars, reconcile, storeFp } from "../data/footprint.ts";
+import { archiveDay, completeness, FP_MATCH_TOL, FP_MISMATCH, FP_SOURCE, pruneFootprint, readFpBars, reconcile, storeFp } from "../data/footprint.ts";
 import { PRIMARY_SOURCE } from "../data/klines.ts";
 import type { Candle } from "../types.ts";
 import type { RoundEvents } from "./rangealert.ts";
@@ -164,7 +164,7 @@ export interface ArchiveSyncResult {
 
 /**
  * 归档回补 / 复核：从昨天往回到 `range.fpBackfillDays` 天，先补最近的（引擎用得到），每次最多 ARCHIVE_BUDGET_MS。
- * 写入后用同源 5 分钟（没有就 15 分钟）K 线对账，误差超过 1% 的根改为 partial。
+ * 写入后用同源 5 分钟（没有就 15 分钟）K 线对账，误差超过 `FP_MATCH_TOL` 的根改为 partial。
  */
 export async function syncFootprintArchive(coin: string, opts: { budgetMs?: number; nowSec?: number; days?: number } = {}): Promise<ArchiveSyncResult> {
   const t0 = Date.now();
@@ -195,12 +195,26 @@ export async function syncFootprintArchive(coin: string, opts: { budgetMs?: numb
     const { bars, sec } = smallCandles(coin, day, day + DAY);
     const rec = reconcile(coin, bars, sec, true);
     out.reconciled += rec.length;
-    out.mismatched += rec.filter((x) => x.volErr > 0.01 || (x.buyErr ?? 0) > 0.01).length;
+    out.mismatched += rec.filter((x) => x.volErr > FP_MATCH_TOL || (x.buyErr ?? 0) > FP_MATCH_TOL).length;
     out.days++;
     await new Promise((r) => setImmediate(r));
   }
   out.ms = Date.now() - t0;
   return out;
+}
+
+/** 对账容差变了：之前因对账不符标 partial 的那些天按现在的容差重新对账，返回改回 valid 的根数 */
+export function rereconcile(coin: string): number {
+  const d = getDb();
+  const like = `${FP_MISMATCH}%`;
+  const count = () => (d.prepare("SELECT COUNT(*) AS n FROM footprint_bars WHERE coin = ? AND source = ? AND status = 'partial' AND reason LIKE ?").get(coin, FP_SOURCE, like) as { n: number }).n;
+  const before = count();
+  const days = d.prepare("SELECT DISTINCT (t / 86400) * 86400 AS day FROM footprint_bars WHERE coin = ? AND source = ? AND status = 'partial' AND reason LIKE ?").all(coin, FP_SOURCE, like) as { day: number }[];
+  for (const { day } of days) {
+    const { bars, sec } = smallCandles(coin, day, day + DAY);
+    reconcile(coin, bars, sec, true);
+  }
+  return before - count();
 }
 
 /** 子进程入口：归档回补 / 复核、清理 */
@@ -218,6 +232,16 @@ export async function runRangeMaintenance() {
   // 历史第一次补齐（只等最近两天的归档发布也算）：换足迹纪元，引擎用完整足迹从头算一条新血统（见 live.ts 的 fpEpoch）。
   // 只换这一次：之后每天零点到归档发布之间会短暂“没补完”，不能每天都从头重算
   if (complete && !getState("range.fpEpoch")) setState("range.fpEpoch", String(Math.floor(Date.now() / 1000)));
+  // 对账容差变了（2026-11-29 1% → 3%）：等最近的归档也到了再重新对账，有改回完整的根就换纪元从头算一次
+  if (complete && !pending && getState("range.fpTol") !== String(FP_MATCH_TOL)) {
+    let restored = 0;
+    for (const coin of FP_COINS) restored += rereconcile(coin);
+    setState("range.fpTol", String(FP_MATCH_TOL));
+    if (restored) {
+      setState("range.fpEpoch", String(Math.floor(Date.now() / 1000)));
+      logger.info("engine", "对账容差变了，足迹重新对账后从头重算", { restored, tol: FP_MATCH_TOL });
+    }
+  }
   // 还在等归档发布时按“没补完”记，后台每 10 分钟来取一次
   setState("range.archiveComplete", complete && !pending ? "1" : "0");
   const pruned = pruneFootprint(getSetting("range.fpKeepDays"));

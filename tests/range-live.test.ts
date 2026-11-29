@@ -16,7 +16,7 @@ const { replay } = await import("../src/lib/range/engine.ts");
 const { setState } = await import("../src/lib/server/settings.ts");
 const { pickRangeAlerts, rangeAlertMailText, mergeRangeAlertConfig, DEFAULT_RANGE_ALERT } = await import("../src/lib/server/rangealert.ts");
 const { __feedForTest } = await import("../src/lib/server/tradefeed.ts");
-const { readFpBars, storeFp, completeness, pruneFootprint, fpLookup, addTrade } = await import("../src/lib/data/footprint.ts");
+const { readFpBars, storeFp, completeness, pruneFootprint, fpLookup, addTrade, reconcile } = await import("../src/lib/data/footprint.ts");
 
 const H = 3600;
 const T0 = 1_700_000_000 - (1_700_000_000 % H);
@@ -172,4 +172,17 @@ test("archive back-fill: a day fully from the archive is done even with bars tha
   assert.equal(dayNeedsArchive("BTC", day), true, "a live-collected bar still waits for the archive");
   storeFp("BTC", all.slice(287), "archive", () => ({ status: "valid", reason: null, gaps: 0 }));
   assert.equal(dayNeedsArchive("BTC", day), false, "the partial archive bar does not make the day download again");
+});
+
+test("reconcile: within the 3% tolerance a bar earlier marked as mismatched is valid again; beyond it stays partial", () => {
+  const day = Math.floor((T0 + 2000 * H) / 86400) * 86400;
+  const fp = (k: number): Fp5 => ({ t: day + k * 300, firstId: 9000 + k * 10, lastId: 9000 + k * 10 + 9, n: 10, buy: 50, sell: 50, gaps: 0, cells: new Map([[20, { buy: 50, sell: 50 }]]) });
+  storeFp("BTC", [fp(0), fp(1)], "archive", () => ({ status: "partial", reason: "和 K 线对账不符：总量差 2.00%", gaps: 0 }));
+  const k = (i: number, v: number): Candle => ({ t: day + i * 300, o: 1, h: 1, l: 1, c: 1, v, tbv: 50 });
+  reconcile("BTC", [k(0, 102), k(1, 106)], 300, true);
+  const [a, b] = readFpBars("BTC", day, day + 600);
+  assert.equal(a.status, "valid", "2% off: back to valid");
+  assert.equal(a.reason, null);
+  assert.equal(b.status, "partial", "6% off: still partial");
+  assert.match(b.reason ?? "", /总量差 5\.66%/);
 });

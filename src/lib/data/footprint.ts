@@ -17,8 +17,14 @@ import { PRIMARY_SOURCE } from "./klines.ts";
 
 export const FP_SOURCE = PRIMARY_SOURCE;
 const BAR = 300;
-/** 对账容差：足迹总量 / 主动买入量和同一根 5 分钟 K 线的相对误差 */
-export const FP_MATCH_TOL = 0.01;
+/**
+ * 对账容差：足迹总量 / 主动买入量和同一根 5 分钟 K 线的相对误差。
+ * 2026-11-29 由 1% 放宽到 3%（用户定）：服务器上 90 天归档有 28 根 5 分钟差 1–6%（币安 K 线的量和逐笔归档本来就有少量出入），
+ * 一根就让整根 4 小时算缺、足迹模型几乎总是“缺”。
+ */
+export const FP_MATCH_TOL = 0.03;
+/** 对账不符时写进 reason 的前缀；容差变了可以按它找回来重新对账 */
+export const FP_MISMATCH = "和 K 线对账不符";
 
 export interface AggTrade {
   id: number;
@@ -289,7 +295,8 @@ export interface ReconcileRow {
 
 /**
  * 足迹对同源 K 线（A03）：按 `bars`（5 分钟或更大的已收盘 K 线）把 5 分钟足迹合起来，比总量和主动买入量。
- * 只比两边都有、足迹内部完整（valid）的根；返回逐根误差，`apply` 为真时把超出容差的 5 分钟根改为 partial。
+ * 只比两边都有、足迹内部完整的根（valid，或之前只因对账不符标的 partial）；返回逐根误差，`apply` 为真时把超出容差的
+ * 5 分钟根改为 partial，之前因对账不符标 partial、现在在容差内的改回 valid。
  */
 export function reconcile(coin: string, bars: Candle[], sec: number, apply = false): ReconcileRow[] {
   if (!bars.length) return [];
@@ -302,19 +309,22 @@ export function reconcile(coin: string, bars: Candle[], sec: number, apply = fal
     arr.push(f);
   }
   const out: ReconcileRow[] = [];
-  const mark = getDb().prepare("UPDATE footprint_bars SET status = 'partial', reason = ? WHERE coin = ? AND source = ? AND t = ? AND status = 'valid'");
+  const mark = getDb().prepare("UPDATE footprint_bars SET status = 'partial', reason = ? WHERE coin = ? AND source = ? AND t = ? AND (status = 'valid' OR reason LIKE ?)");
+  const unmark = getDb().prepare("UPDATE footprint_bars SET status = 'valid', reason = NULL WHERE coin = ? AND source = ? AND t = ? AND status = 'partial' AND reason LIKE ?");
+  const onlyMismatch = (p: StoredFpBar) => p.status === "valid" || (p.reason ?? "").startsWith(FP_MISMATCH);
   for (const c of bars) {
     const parts = by.get(c.t);
-    if (!parts || parts.length !== sec / BAR || parts.some((p) => p.status !== "valid") || !(c.v > 0)) continue;
+    if (!parts || parts.length !== sec / BAR || !parts.every(onlyMismatch) || !(c.v > 0)) continue;
     const fpTotal = parts.reduce((s, p) => s + p.buy + p.sell, 0);
     const fpBuy = parts.reduce((s, p) => s + p.buy, 0);
     const volErr = Math.abs(fpTotal - c.v) / c.v;
     const buyErr = c.tbv != null && c.tbv > 0 ? Math.abs(fpBuy - c.tbv) / c.tbv : null;
     out.push({ t: c.t, fpTotal, barVol: c.v, volErr, fpBuy, tbv: c.tbv ?? null, buyErr });
-    if (apply && (volErr > FP_MATCH_TOL || (buyErr !== null && buyErr > FP_MATCH_TOL))) {
-      const reason = `和 K 线对账不符：总量差 ${(volErr * 100).toFixed(2)}%${buyErr !== null ? `，主动买入差 ${(buyErr * 100).toFixed(2)}%` : ""}`;
-      for (const p of parts) mark.run(reason, coin, FP_SOURCE, p.t);
-    }
+    if (!apply) continue;
+    if (volErr > FP_MATCH_TOL || (buyErr !== null && buyErr > FP_MATCH_TOL)) {
+      const reason = `${FP_MISMATCH}：总量差 ${(volErr * 100).toFixed(2)}%${buyErr !== null ? `，主动买入差 ${(buyErr * 100).toFixed(2)}%` : ""}`;
+      for (const p of parts) mark.run(reason, coin, FP_SOURCE, p.t, `${FP_MISMATCH}%`);
+    } else for (const p of parts) if (p.status !== "valid") unmark.run(coin, FP_SOURCE, p.t, `${FP_MISMATCH}%`);
   }
   return out;
 }
