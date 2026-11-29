@@ -157,6 +157,8 @@ export interface ArchiveSyncResult {
   reconciled: number;
   mismatched: number;
   complete: boolean;
+  /** 最近两天的归档还没发布（不算历史缺口，但要过一会儿再来取） */
+  pending: boolean;
   ms: number;
 }
 
@@ -169,7 +171,7 @@ export async function syncFootprintArchive(coin: string, opts: { budgetMs?: numb
   const nowSec = opts.nowSec ?? Math.floor(Date.now() / 1000);
   const back = opts.days ?? getSetting("range.fpBackfillDays");
   const today = Math.floor(nowSec / DAY) * DAY;
-  const out: ArchiveSyncResult = { coin, days: 0, missing: [], revised: 0, reconciled: 0, mismatched: 0, complete: true, ms: 0 };
+  const out: ArchiveSyncResult = { coin, days: 0, missing: [], revised: 0, reconciled: 0, mismatched: 0, complete: true, pending: false, ms: 0 };
   for (let k = 1; k <= back; k++) {
     const day = today - k * DAY;
     if (!dayNeedsArchive(coin, day)) continue;
@@ -181,7 +183,7 @@ export async function syncFootprintArchive(coin: string, opts: { budgetMs?: numb
     if (!r) {
       // 昨天的归档通常第二天才有：没出来不算缺
       if (k > 2) out.missing.push(dayStr(day));
-      else out.complete = false;
+      else out.pending = true;
       continue;
     }
     const prev = readFpBars(coin, day - 300, day)[0];
@@ -205,15 +207,19 @@ export async function syncFootprintArchive(coin: string, opts: { budgetMs?: numb
 export async function runRangeMaintenance() {
   const res: ArchiveSyncResult[] = [];
   let complete = true;
+  let pending = false;
   for (const coin of FP_COINS) {
     const r = await syncFootprintArchive(coin);
     res.push(r);
     complete &&= r.complete;
+    pending ||= r.pending;
     setState(`range.backfill.${coin}`, JSON.stringify({ ...r, at: Date.now() }));
   }
-  // 第一次补齐：换足迹纪元，引擎用完整足迹从头算一条新血统（见 live.ts 的 fpEpoch）
-  if (complete && (getState("range.archiveComplete") !== "1" || !getState("range.fpEpoch"))) setState("range.fpEpoch", String(Math.floor(Date.now() / 1000)));
-  setState("range.archiveComplete", complete ? "1" : "0");
+  // 历史第一次补齐（只等最近两天的归档发布也算）：换足迹纪元，引擎用完整足迹从头算一条新血统（见 live.ts 的 fpEpoch）。
+  // 只换这一次：之后每天零点到归档发布之间会短暂“没补完”，不能每天都从头重算
+  if (complete && !getState("range.fpEpoch")) setState("range.fpEpoch", String(Math.floor(Date.now() / 1000)));
+  // 还在等归档发布时按“没补完”记，后台每 10 分钟来取一次
+  setState("range.archiveComplete", complete && !pending ? "1" : "0");
   const pruned = pruneFootprint(getSetting("range.fpKeepDays"));
   return { archive: res, pruned };
 }
