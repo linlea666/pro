@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import Database from "better-sqlite3";
 import type { Candle } from "../src/lib/types.ts";
+import type { Fp5 } from "../src/lib/data/footprint.ts";
 
 process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "sl-range-"));
 process.env.LOG_LEVEL = "error";
@@ -158,4 +159,17 @@ test("cleanup: footprint older than the keep window is deleted", () => {
   pruneFootprint(1, T0 + 400 * H);
   assert.equal((getDb().prepare("SELECT COUNT(*) AS n FROM footprint_bars").get() as { n: number }).n, 0);
   assert.equal((getDb().prepare("SELECT COUNT(*) AS n FROM footprint_rows").get() as { n: number }).n, 0);
+});
+
+test("archive back-fill: a day fully from the archive is done even with bars that failed reconciliation", async () => {
+  const { dayNeedsArchive } = await import("../src/lib/server/rangejob.ts");
+  const day = Math.floor((T0 + 1000 * H) / 86400) * 86400;
+  const bar = (k: number): Fp5 => ({ t: day + k * 300, firstId: k * 10, lastId: k * 10 + 9, n: 10, buy: 5, sell: 5, gaps: 0, cells: new Map([[20, { buy: 5, sell: 5 }]]) });
+  const all = Array.from({ length: 288 }, (_, k) => bar(k));
+  storeFp("BTC", all.slice(0, 287), "archive", (_b, i) => (i === 3 ? { status: "partial", reason: "和 K 线对账不符", gaps: 0 } : { status: "valid", reason: null, gaps: 0 }));
+  assert.equal(dayNeedsArchive("BTC", day), true, "one bar short");
+  storeFp("BTC", all.slice(287), "ws", () => ({ status: "valid", reason: null, gaps: 0 }));
+  assert.equal(dayNeedsArchive("BTC", day), true, "a live-collected bar still waits for the archive");
+  storeFp("BTC", all.slice(287), "archive", () => ({ status: "valid", reason: null, gaps: 0 }));
+  assert.equal(dayNeedsArchive("BTC", day), false, "the partial archive bar does not make the day download again");
 });

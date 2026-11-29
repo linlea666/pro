@@ -129,10 +129,14 @@ export function startRangeJobs() {
 
 const dayStr = (sec: number) => new Date(sec * 1000).toISOString().slice(0, 10);
 
-/** 这一天（UTC）是否还要从归档补 / 复核：不满 288 根、有不完整的、或还不是归档来源 */
-function dayNeedsArchive(coin: string, dayStart: number): boolean {
+/**
+ * 这一天（UTC）是否还要从归档补 / 复核：不满 288 根、或还有不是归档来源的根。
+ * 归档就是定稿：归档写入后对账不符（或 id 有缺口）标 partial 的根，再下载一次结果也一样，不再重补
+ * （2026-11-29 服务器上 13 天各有 2–4 根对不上，每轮都重下这 13 天，回补永远“没补完”）。
+ */
+export function dayNeedsArchive(coin: string, dayStart: number): boolean {
   const bars = readFpBars(coin, dayStart, dayStart + DAY);
-  return bars.length < 288 || bars.some((b) => b.status !== "valid" || b.origin !== "archive");
+  return bars.length < 288 || bars.some((b) => b.origin !== "archive");
 }
 
 function smallCandles(coin: string, from: number, to: number): { bars: Candle[]; sec: number } {
