@@ -1,6 +1,7 @@
 import type { Candle, Timeframe } from "../types.ts";
 import { TF_SECONDS } from "../types.ts";
 import { getDb } from "../server/db.ts";
+import { getState } from "../server/settings.ts";
 import { logger } from "../server/log.ts";
 import { closedThrough, getKlines, PRIMARY_SOURCE, type KlineResult } from "../data/klines.ts";
 import { fpLookup, lastStoredFp } from "../data/footprint.ts";
@@ -25,7 +26,12 @@ const KEEP_SNAPS = 300;
 const CHECKPOINT_EVERY = 7 * 86400;
 const CHECKPOINT_KEEP = 8;
 
-export const dataVersionOf = (coin: string, anchorT: number) => `fp${FP_BUCKET[coin] ?? 0}|a${anchorT}`;
+/**
+ * 有足迹的币带上足迹纪元 `range.fpEpoch`（归档回补第一次补齐时设）：开关刚打开时历史足迹还没补，
+ * 那时算的根足迹全缺、事件又只追加不改，所以补齐后换一条新血统用完整足迹从头算，旧的留着不动。
+ */
+export const fpEpoch = (coin: string) => (FP_BUCKET[coin] ? `|e${getState("range.fpEpoch") ?? "0"}` : "");
+export const dataVersionOf = (coin: string, anchorT: number) => `fp${FP_BUCKET[coin] ?? 0}|a${anchorT}${fpEpoch(coin)}`;
 
 export interface Lineage {
   lineage: string;
@@ -56,7 +62,7 @@ const toLineage = (r: StateRow): Lineage => ({ lineage: r.lineage, coin: r.coin,
 export function currentLineage(coin: string, tf: Timeframe): Lineage | null {
   const r = getDb()
     .prepare("SELECT * FROM range_state WHERE coin = ? AND tf = ? AND config = ? AND data_version LIKE ? ORDER BY updated_at DESC LIMIT 1")
-    .get(coin, tf, configHash(), `fp${FP_BUCKET[coin] ?? 0}|%`) as StateRow | undefined;
+    .get(coin, tf, configHash(), `fp${FP_BUCKET[coin] ?? 0}|a%${fpEpoch(coin)}`) as StateRow | undefined;
   return r ? toLineage(r) : null;
 }
 

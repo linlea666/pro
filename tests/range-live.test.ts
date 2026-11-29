@@ -12,6 +12,7 @@ const { getDb, migrate, SCHEMA_VERSION } = await import("../src/lib/server/db.ts
 const { store } = await import("../src/lib/data/klines.ts");
 const { advanceRange, currentLineage, readEvents, verifyRange, closedAfter } = await import("../src/lib/range/live.ts");
 const { replay } = await import("../src/lib/range/engine.ts");
+const { setState } = await import("../src/lib/server/settings.ts");
 const { pickRangeAlerts, rangeAlertMailText, mergeRangeAlertConfig, DEFAULT_RANGE_ALERT } = await import("../src/lib/server/rangealert.ts");
 const { __feedForTest } = await import("../src/lib/server/tradefeed.ts");
 const { readFpBars, storeFp, completeness, pruneFootprint, fpLookup, addTrade } = await import("../src/lib/data/footprint.ts");
@@ -73,6 +74,23 @@ test("live: advancing in two steps (a restart in between) stores exactly the eve
   assert.equal(v.from, T0 + 95 * H, "replays from the checkpoint written by the first step");
   assert.equal(v.bars, 34);
   assert.equal(v.mismatches.length, 0);
+});
+
+test("live: a new footprint epoch (archive back-fill finished) starts a fresh lineage; the old one is kept", async () => {
+  store("BTC", "1h", "binance-futures", series());
+  const now = (T0 + 130 * H + 86400) * 1000;
+  const a = await advanceRange("BTC", "1h", { nowMs: now, skipFetch: true });
+  assert.equal(a.created, true);
+  assert.match(a.lineage, /\|e0$/);
+  setState("range.fpEpoch", "1234");
+  assert.equal(currentLineage("BTC", "1h"), null, "the old lineage no longer counts as current");
+  const b = await advanceRange("BTC", "1h", { nowMs: now, skipFetch: true });
+  assert.equal(b.created, true);
+  assert.equal(b.bars, 130, "replayed from the start");
+  assert.match(b.lineage, /\|e1234$/);
+  assert.equal(currentLineage("BTC", "1h")!.lineage, b.lineage);
+  assert.ok(readEvents(a.lineage, { limit: 5000 }).length > 0, "old events stay");
+  assert.equal(currentLineage("ETH", "1h")?.dataVersion.includes("|e"), false, "coins without footprint are unaffected");
 });
 
 test("live: bars still within a day of now need a fresh primary fetch that closed after them", () => {

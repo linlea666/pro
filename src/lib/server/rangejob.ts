@@ -207,6 +207,8 @@ export async function runRangeMaintenance() {
     complete &&= r.complete;
     setState(`range.backfill.${coin}`, JSON.stringify({ ...r, at: Date.now() }));
   }
+  // 第一次补齐：换足迹纪元，引擎用完整足迹从头算一条新血统（见 live.ts 的 fpEpoch）
+  if (complete && (getState("range.archiveComplete") !== "1" || !getState("range.fpEpoch"))) setState("range.fpEpoch", String(Math.floor(Date.now() / 1000)));
   setState("range.archiveComplete", complete ? "1" : "0");
   const pruned = pruneFootprint(getSetting("range.fpKeepDays"));
   return { archive: res, pruned };
