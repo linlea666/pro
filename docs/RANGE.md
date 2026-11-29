@@ -55,7 +55,7 @@ DELETE FROM settings WHERE key LIKE 'range.%' OR key LIKE 'state.range%' OR key 
 - 优先级：页面请求 > 逐笔采集 > 收盘推进 > 归档 / 回测（子进程 `nice 10`、heap 384 MB、30 分钟超时；不和每周研究同时跑）。
 - 采集只在内存里累加当前 5 分钟（几百个价格档），不存原始逐笔；本地实测一天归档 330 万条、峰值 RSS 84 MB。
 - 存储：BTC 足迹每天约 1.2 万行分档 + 288 行汇总，保留 `range.fpKeepDays`（默认 120 天，约 150 万行）；箱体结束时的分档另存在 `range_boxes`，清理不影响；快照只留有事件的根 + 每条血统最近 300 根；checkpoint 每周一份留 8 份；回测留最近 20 次。
-- 降级：进程 RSS > 600 MB 停采集并告警，K 线基线照算。WebSocket 反复断开每 10 次告警一次。
+- 降级：进程 RSS 连续 60 秒 > 900 MB 停采集 15 分钟并告警（2026-11-30 由 600 MB 改：heap 上限 700 MB，平时 RSS 就会到 600，原来每小时停一次），K 线基线照算。WebSocket 反复断开每 10 次告警一次。
 - 诊断：`/api/indicators/data-health`（表行数和 MB、采集器状态、各血统落后多少、最近 24 小时足迹完整率）。
 
 ## 五、数据能力矩阵

@@ -22,7 +22,14 @@ const SETTLE_MS = 5_000;
 /** 补缺最多等这么久，之后照样落库（标 partial） */
 const FILL_GRACE_MS = 60_000;
 const MAX_FILL_TRADES = 60_000;
-const RSS_LIMIT_MB = 600;
+/**
+ * 进程 RSS 连续超过这么多 MB 达 `RSS_OVER_SEC` 秒才停采集，停后 `RSS_PAUSE_MS` 内不重连。
+ * 2026-11-30 由 600 MB 改：网站进程 heap 上限 700 MB，平时 RSS 420–620 MB，整点任务和重算时一瞬间过 600，
+ * 原来每小时停一次、下一分钟又被 rangejob 拉起，还每小时发一封告警（数据没缺，REST 补上了）。
+ */
+const RSS_LIMIT_MB = 900;
+const RSS_OVER_SEC = 60;
+const RSS_PAUSE_MS = 15 * 60_000;
 /** 没有消息超过这么久就重连 */
 const SILENT_MS = 90_000;
 
@@ -46,7 +53,7 @@ interface Feed {
   status: FeedStatus;
 }
 
-const g = globalThis as unknown as { __slTradeFeed?: Record<string, FeedStatus>; __slFeeds?: Record<string, Feed> };
+const g = globalThis as unknown as { __slTradeFeed?: Record<string, FeedStatus>; __slFeeds?: Record<string, Feed>; __slFeedPause?: Record<string, number> };
 
 function publish(f: Feed) {
   g.__slTradeFeed = { ...(g.__slTradeFeed ?? {}), [f.coin]: f.status };
@@ -188,6 +195,7 @@ function connect(f: Feed) {
 export function startTradeFeed(coin: string) {
   g.__slFeeds ??= {};
   if (g.__slFeeds[coin] || !FP_BUCKET[coin]) return;
+  if ((g.__slFeedPause?.[coin] ?? 0) > Date.now()) return;
   const last = lastStoredFp(coin);
   const f: Feed = {
     coin,
@@ -208,13 +216,16 @@ export function startTradeFeed(coin: string) {
   g.__slFeeds[coin] = f;
   connect(f);
   let tick = 0;
+  let over = 0;
   f.timer = setInterval(() => {
     try {
       finalize(f);
       if (f.ws && f.status.lastMsgAt && Date.now() - f.status.lastMsgAt > SILENT_MS) f.ws.close();
       const rss = process.memoryUsage().rss / 1048576;
-      if (rss > RSS_LIMIT_MB) {
-        f.status.degraded = `进程内存 ${Math.round(rss)} MB 超过 ${RSS_LIMIT_MB} MB，先停采集`;
+      over = rss > RSS_LIMIT_MB ? over + 1 : 0;
+      if (over >= RSS_OVER_SEC) {
+        f.status.degraded = `进程内存 ${Math.round(rss)} MB 连续 ${RSS_OVER_SEC} 秒超过 ${RSS_LIMIT_MB} MB，停采集 ${RSS_PAUSE_MS / 60_000} 分钟`;
+        (g.__slFeedPause ??= {})[coin] = Date.now() + RSS_PAUSE_MS;
         logger.error("system", "逐笔采集因内存降级", { coin, rssMB: Math.round(rss) });
         raiseAlert("job", "逐笔采集因内存降级", { 币: coin, 内存: `${Math.round(rss)} MB` });
         stopTradeFeed(coin);
