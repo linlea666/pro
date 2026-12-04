@@ -147,7 +147,7 @@ export function LinkedChart({ points }: { points: SeriesPoint[] }) {
         })),
     );
     const panes = chart.panes();
-    panes.forEach((p, i) => p.setHeight(i === 0 ? 240 : 115));
+    panes.forEach((p, i) => p.setStretchFactor(i === 0 ? 2.2 : 1));
     chart.timeScale().fitContent();
     chart.subscribeCrosshairMove((p) => {
       if (typeof p.time === "number") {

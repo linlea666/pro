@@ -62,6 +62,7 @@ export function computeFrames(
     t: number,
     asOf: number,
     maxAge: number,
+    ageAt = t,
   ) {
     const rows = series.get(metric)!;
     let lo = 0,
@@ -71,7 +72,7 @@ export function computeFrames(
       if (rows[m].t <= t) lo = m + 1;
       else hi = m;
     }
-    for (let i = lo - 1; i >= 0 && t - rows[i].t <= maxAge; i--) {
+    for (let i = lo - 1; i >= 0 && ageAt - rows[i].t <= maxAge; i--) {
       const r = rows[i],
         available =
           r.availability === "estimated" ? r.t + delay : r.availableAt;
@@ -140,7 +141,7 @@ export function computeFrames(
       z24 = z(24),
       z168 = z(168);
     const account = (metric: Metric): [Account, Observation | null] => {
-      const r = observation(metric, t, asOf, RULES.ratioAge),
+      const r = observation(metric, t, asOf, RULES.ratioAge, asOf),
         share = r ? shares(r.value, r.long, r.short) : null;
       const delta = (h: number) => {
         const b = observation(metric, t - h * H, asOf, RULES.ratioAge),
@@ -174,7 +175,7 @@ export function computeFrames(
         : null;
     const d1 = log(all, topAccount),
       d2 = log(topAccount, topPosition);
-    const oi = observation("oi", t, asOf, RULES.oiAge),
+    const oi = observation("oi", t, asOf, RULES.oiAge, asOf),
       old = (h: number) =>
         observation("oi", t - h * H, asOf, RULES.anchorTolerance);
     const perpFlow = flow(window(p, t, 4, asOf), 4, t),

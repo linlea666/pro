@@ -1,13 +1,15 @@
 import { getDb } from "../server/db.ts";
 import type { RawInput, Observation, Bar, Funding } from "./types.ts";
 /** Raw-only adapter: no legacy analyses or fallback exchanges. Indexed, bounded reads. */
-export function readRaw(from: number, to: number): RawInput {
+export function readRaw(from: number, to: number, hourly = false): RawInput {
   const d = getDb();
-  const metrics = d
-    .prepare(
-      "SELECT source,symbol,metric,period_sec period,observed_at t,available_at availableAt,value,long_share long,short_share short,origin,availability,quality,raw_ref rawRef FROM pmi_metrics WHERE source='binance-futures' AND symbol='BTCUSDT' AND observed_at>=? AND observed_at<=? ORDER BY observed_at,origin",
-    )
-    .all(from, to) as Observation[];
+  const metricSql = hourly
+    ? `SELECT source,symbol,metric,period_sec period,observed_at t,available_at availableAt,value,long_share long,short_share short,origin,availability,quality,raw_ref rawRef FROM (
+       SELECT *, ROW_NUMBER() OVER (PARTITION BY metric,origin,((observed_at+3599)/3600) ORDER BY observed_at DESC) rn
+       FROM pmi_metrics WHERE source='binance-futures' AND symbol='BTCUSDT' AND observed_at>=? AND observed_at<=? AND metric IN ('allRatio','topAccountRatio','topPositionRatio','oi')
+       ) WHERE rn=1 ORDER BY observed_at,origin`
+    : "SELECT source,symbol,metric,period_sec period,observed_at t,available_at availableAt,value,long_share long,short_share short,origin,availability,quality,raw_ref rawRef FROM pmi_metrics WHERE source='binance-futures' AND symbol='BTCUSDT' AND observed_at>=? AND observed_at<=? ORDER BY observed_at,origin";
+  const metrics = d.prepare(metricSql).all(from, to) as Observation[];
   const bars = (source: string) =>
     d
       .prepare(

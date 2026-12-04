@@ -19,7 +19,7 @@ import { RULES } from "../../src/lib/pmi/rules.ts";
 const started = Date.now(),
   end = Date.parse("2026-12-03T00:00:00Z") / 1000,
   from = Date.parse("2021-01-01T00:00:00Z") / 1000;
-const raw = readRaw(from, end),
+const raw = readRaw(from, end, true),
   bars = new Map(raw.perp.map((b) => [b.t, b]));
 console.log({
   loaded: {

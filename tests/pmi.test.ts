@@ -554,3 +554,17 @@ test("T06 appending the FIRST future metric cannot change earlier missing reason
     a,
   );
 });
+
+test("T06 freshness is measured at decision availability, not sampled hour", () => {
+  const raw: RawInput = {
+    metrics: [{ ...observation(4, 3600), metric: "allRatio" }],
+    perp: [],
+    spot: [],
+    funding: [],
+  };
+  assert.ok(computeFrames(raw, 3600, 4500)[0].accounts.all.share);
+  assert.equal(
+    computeFrames(raw, 3600, 7200, 3600)[0].accounts.all.share,
+    null,
+  );
+});

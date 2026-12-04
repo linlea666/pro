@@ -160,6 +160,10 @@ export async function syncLive() {
           })),
       );
     });
+    if (process.env.PMI_ARCHIVE_ENABLED === "1") {
+      const { backfillBatch } = await import("./backfill.ts");
+      await backfillBatch();
+    }
     const { recordLatestEvent } = await import("./events.ts");
     recordLatestEvent(Math.floor(Date.now() / 1000));
     return { results };
