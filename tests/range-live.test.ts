@@ -46,7 +46,7 @@ test("migration 14: footprint and range tables on a v13 database", () => {
   migrate(old, 13);
   migrate(old);
   assert.equal(old.pragma("user_version", { simple: true }), SCHEMA_VERSION);
-  assert.equal(SCHEMA_VERSION, 14);
+  assert.ok(SCHEMA_VERSION >= 14);
   old.prepare("INSERT INTO range_events (lineage, box_id, seq, t, type, price, data, created_at) VALUES ('x', 1, 1, 1, 'box_formed', 1, '{}', 1)").run();
   assert.throws(() => old.prepare("INSERT INTO range_events (lineage, box_id, seq, t, type, price, data, created_at) VALUES ('x', 1, 1, 2, 'box_formed', 1, '{}', 1)").run(), /UNIQUE/);
 });

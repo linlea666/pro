@@ -1,5 +1,5 @@
 export async function register() {
-  if (process.env.NEXT_RUNTIME === "nodejs") {
+  if (process.env.NEXT_RUNTIME === "nodejs" && process.env.SL_BACKGROUND_JOBS !== "0") {
     const { startJobs } = await import("./lib/server/jobs");
     startJobs();
   }

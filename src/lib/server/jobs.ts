@@ -278,6 +278,7 @@ function runResearchChild(): Promise<void> {
 export function startJobs() {
   if (g.__slJobs) return;
   getDb();
+  import("../pmi/sync.ts").then(m => m.startPmi()).catch(e => logger.error("system", "PMI 启动失败", { error: e }));
   logger.info("system", "服务启动", { version: env.version, node: process.version, pid: process.pid, dataDir: env.dataDir });
   process.on("unhandledRejection", (r) => logger.error("system", "未处理的 Promise 拒绝", { error: r }));
   process.on("uncaughtException", (e) => logger.error("system", "未捕获的异常", { error: e }));

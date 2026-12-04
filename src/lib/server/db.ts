@@ -327,6 +327,43 @@ const MIGRATIONS: string[] = [
     PRIMARY KEY (run_id, k)
   ) WITHOUT ROWID;
   `,
+  // 15: independent BTC PMI provenance, raw history and immutable event/research records.
+  `
+  CREATE TABLE pmi_metrics (
+    source TEXT NOT NULL, symbol TEXT NOT NULL CHECK(symbol='BTCUSDT'), metric TEXT NOT NULL,
+    period_sec INTEGER NOT NULL, observed_at INTEGER NOT NULL, available_at INTEGER NOT NULL,
+    ingested_at INTEGER NOT NULL, value REAL NOT NULL, long_share REAL, short_share REAL,
+    unit TEXT NOT NULL, origin TEXT NOT NULL, quality TEXT NOT NULL, availability TEXT NOT NULL,
+    schema_version INTEGER NOT NULL DEFAULT 1, raw_ref TEXT NOT NULL,
+    PRIMARY KEY(source,symbol,metric,period_sec,observed_at,origin)
+  ) WITHOUT ROWID;
+  CREATE INDEX pmi_metrics_time ON pmi_metrics(observed_at,metric);
+  CREATE TABLE pmi_bars (
+    source TEXT NOT NULL, symbol TEXT NOT NULL CHECK(symbol='BTCUSDT'), period_sec INTEGER NOT NULL,
+    t INTEGER NOT NULL, o REAL NOT NULL,h REAL NOT NULL,l REAL NOT NULL,c REAL NOT NULL,
+    v REAL NOT NULL,tbv REAL,available_at INTEGER NOT NULL,availability TEXT NOT NULL,
+    raw_ref TEXT NOT NULL, PRIMARY KEY(source,symbol,period_sec,t)
+  ) WITHOUT ROWID;
+  CREATE TABLE pmi_funding (
+    t INTEGER PRIMARY KEY, rate REAL NOT NULL, interval_hours REAL, available_at INTEGER NOT NULL,
+    availability TEXT NOT NULL, raw_ref TEXT NOT NULL
+  );
+  CREATE TABLE pmi_sync_state (
+    key TEXT PRIMARY KEY, status TEXT NOT NULL, updated_at INTEGER NOT NULL, detail TEXT NOT NULL
+  );
+  CREATE TABLE pmi_revisions (
+    id INTEGER PRIMARY KEY, kind TEXT NOT NULL, key TEXT NOT NULL, old_data TEXT NOT NULL,
+    new_data TEXT NOT NULL, received_at INTEGER NOT NULL, UNIQUE(kind,key,new_data)
+  );
+  CREATE TABLE pmi_events (
+    version TEXT NOT NULL, as_of INTEGER NOT NULL, input_hash TEXT NOT NULL, data TEXT NOT NULL,
+    PRIMARY KEY(version,as_of)
+  ) WITHOUT ROWID;
+  CREATE TABLE pmi_reports (
+    id TEXT PRIMARY KEY, created_at INTEGER NOT NULL, data TEXT NOT NULL
+  );
+  CREATE TABLE pmi_locks (name TEXT PRIMARY KEY, owner TEXT NOT NULL, expires_at INTEGER NOT NULL);
+  `,
 ];
 
 let db: Database.Database | null = null;
