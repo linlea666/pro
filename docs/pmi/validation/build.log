@@ -1,0 +1,99 @@
+▲ Next.js 16.4.2 (Turbopack)
+✓ Running next.config.ts took 100ms
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 1298ms
+  Running TypeScript ...
+  Finished TypeScript in 2.0s ...
+  Collecting page data using 7 workers ...
+  Generating static pages using 7 workers (0/17) ...
+  Generating static pages using 7 workers (4/17) 
+  Generating static pages using 7 workers (8/17) 
+  Generating static pages using 7 workers (12/17) 
+✓ Generating static pages using 7 workers (17/17) in 187ms
+  Finalizing page optimization ...
+
+Route (app)
+┌ ƒ /
+├ ○ /_not-found
+├ ƒ /admin
+├ ƒ /admin/ai
+├ ƒ /admin/coins
+├ ƒ /admin/login
+├ ƒ /admin/logs
+├ ƒ /admin/metrics
+├ ƒ /admin/params
+├ ƒ /admin/pmi
+├ ƒ /admin/research
+├ ƒ /admin/settings
+├ ƒ /api/admin/ai
+├ ƒ /api/admin/ai/cache
+├ ƒ /api/admin/ai/test
+├ ƒ /api/admin/coins
+├ ƒ /api/admin/exchange
+├ ƒ /api/admin/flow-alert
+├ ƒ /api/admin/login
+├ ƒ /api/admin/logout
+├ ƒ /api/admin/logs
+├ ƒ /api/admin/logs/archives
+├ ƒ /api/admin/logs/archives/[name]
+├ ƒ /api/admin/logs/export
+├ ƒ /api/admin/mail
+├ ƒ /api/admin/maintenance
+├ ƒ /api/admin/metrics
+├ ƒ /api/admin/overview
+├ ƒ /api/admin/params
+├ ƒ /api/admin/params/preview
+├ ƒ /api/admin/params/rollback
+├ ƒ /api/admin/password
+├ ƒ /api/admin/pmi
+├ ƒ /api/admin/range-alert
+├ ƒ /api/admin/research
+├ ƒ /api/admin/roll
+├ ƒ /api/admin/settings
+├ ƒ /api/admin/watch-alert
+├ ƒ /api/ai
+├ ƒ /api/analysis
+├ ƒ /api/candles
+├ ƒ /api/client-log
+├ ƒ /api/event
+├ ƒ /api/flows
+├ ƒ /api/health
+├ ƒ /api/indicators/backtests
+├ ƒ /api/indicators/backtests/[id]
+├ ƒ /api/indicators/backtests/[id]/trades
+├ ƒ /api/indicators/catalog
+├ ƒ /api/indicators/data-health
+├ ƒ /api/indicators/range/events
+├ ƒ /api/indicators/range/series
+├ ƒ /api/indicators/range/state
+├ ƒ /api/moves
+├ ƒ /api/mtf
+├ ƒ /api/overview
+├ ƒ /api/pa
+├ ƒ /api/perp
+├ ƒ /api/perp/dashboard
+├ ƒ /api/perp/research
+├ ƒ /api/perp/series
+├ ƒ /api/plan
+├ ƒ /api/price
+├ ƒ /api/scenarios/live
+├ ƒ /api/scorecard
+├ ƒ /api/spot
+├ ƒ /api/watch
+├ ƒ /coin/[id]
+├ ○ /flows
+├ ƒ /indicators
+├ ○ /indicators/range
+├ ○ /learn
+├ ○ /moves
+├ ○ /perp
+├ ƒ /roll
+├ ƒ /scenarios
+├ ○ /spot
+└ ○ /watch
+
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+

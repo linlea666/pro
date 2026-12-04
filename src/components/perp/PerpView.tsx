@@ -2,7 +2,8 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Dashboard, SeriesPoint } from "@/lib/pmi/page";
 import type { Account } from "@/lib/pmi/types";
-import { LABELS } from "@/lib/pmi/rules";
+import { DISPLAY, LABELS, PLAIN, QUADRANT_LABELS } from "@/lib/pmi/rules";
+import { marginCost } from "@/lib/pmi/math";
 import { LinkedChart } from "./LinkedChart";
 const num = (n: number | null | undefined, d = 2) =>
   n == null || !Number.isFinite(n)
@@ -13,11 +14,31 @@ const num = (n: number | null | undefined, d = 2) =>
       });
 const pct = (n: number | null | undefined, d = 1) =>
   n == null ? "暂无" : num(n * 100, d) + "%";
+/** Beijing wall clock is primary; UTC is kept in brackets so logs and archives stay comparable. */
+const bj = (t: number) =>
+  new Date((t + 8 * 3600) * 1000).toISOString().replace("T", " ").slice(0, 16);
+const utc = (t: number) => new Date(t * 1000).toISOString().slice(11, 16);
 const time = (t: number | null | undefined) =>
-  t == null
-    ? "未知"
-    : new Date(t * 1000).toISOString().replace("T", " ").slice(0, 16) + " UTC";
+  t == null ? "未知" : `${bj(t)} 北京（${utc(t)} UTC）`;
+const tiny = (v: number | null | undefined, threshold: number) =>
+  v != null && Number.isFinite(v) && Math.abs(v) < threshold;
 const box = "rounded-2xl border border-line bg-panel p-4 sm:p-5";
+const SIDE_TEXT = {
+  support: "支持",
+  against: "反对",
+  unknown: "未知",
+  notApplicable: "不适用",
+} as const;
+function Term({ k, pro }: { k: keyof typeof PLAIN; pro: boolean }) {
+  const p = PLAIN[k];
+  return (
+    <p className="mt-1 text-xs leading-5 text-ink-3">
+      <span className="font-medium text-ink-2">{p.term}：</span>
+      {p.plain}
+      {pro && <span className="block">公式：{p.formula}</span>}
+    </p>
+  );
+}
 function RatioBar({
   value,
   left = "多头",
@@ -54,11 +75,15 @@ function AccountCard({
   title,
   value,
   position = false,
+  top = false,
+  term,
   pro,
 }: {
   title: string;
   value: Account;
   position?: boolean;
+  top?: boolean;
+  term: keyof typeof PLAIN;
   pro: boolean;
 }) {
   return (
@@ -74,16 +99,25 @@ function AccountCard({
       </p>
       <p className="mt-2 text-sm text-ink-2">
         24h {num(value.change24)} 个百分点 · 7天 {num(value.change168)} 个百分点
+        {tiny(value.change24, DISPLAY.tinyShareChangePP) &&
+          " · 24 小时变化不到 1 个百分点，幅度很小"}
       </p>
       <p className="mt-2 text-sm text-ink-2">
         {value.rank.value == null
           ? "历史不足，暂不判断是否极端"
-          : `历史第 ${num(value.rank.value * 100, 1)} 百分位`}
+          : `历史第 ${num(value.rank.value * 100, 1)} 百分位；过去 365 天中位数 ${pct(value.rank.median)}`}
       </p>
+      <Term k="rank" pro={pro} />
       <p className="mt-3 text-xs leading-5 text-ink-3">
         {position
           ? "这是仓位规模，不是账户人数。"
           : "这是账户数量，不是资金金额，不能直接视为散户。"}
+        {top && (
+          <>
+            <br />
+            名单随保证金余额（含浮动盈亏）变化，不是固定一批账户。
+          </>
+        )}
         <br />
         Binance USDⓈ-M · {time(value.at)}
       </p>
@@ -109,6 +143,8 @@ function AccountCard({
 interface StudyRow {
   family: string;
   id: string;
+  description?: string;
+  direction?: number;
   horizon: number;
   split: string;
   stats: {
@@ -118,20 +154,49 @@ interface StudyRow {
     ci95: number[] | null;
     maeMean: number | null;
     mfeMean: number | null;
+    grossMean?: number | null;
+    fundingMean?: number | null;
   };
   q: number | null;
+  qPrimary?: number | null;
   verdict: string;
   controls: Record<
     string,
     { n: number; edge: number | null; ci95: number[] | null }
   >;
 }
+interface BaseRate {
+  hours: number;
+  share: number;
+  runs: number;
+  independentEvents24h: number;
+  medianRunHours: number | null;
+}
 interface Study {
   verdict: string;
   rows: StudyRow[];
   blockers: string[];
   version: string;
+  dataVersion?: string;
+  coverageEnd?: string;
+  baseRates?: {
+    full?: Record<string, BaseRate>;
+    last12Months?: Record<string, BaseRate>;
+  };
+  acceptance?: { retrospectivePassed?: number; forwardPassed?: number };
+  primaryHypotheses?: {
+    horizon: number;
+    variants: string[];
+    declaredAfter?: string;
+  };
+  bhFamily?: { all?: string; primary?: string; gate?: string };
 }
+const CASE_DAYS = [
+  ["2026-08-19", "2026-08-19T20:15"],
+  ["2026-09-23", "2026-09-23T20:15"],
+  ["2026-11-01", "2026-11-01T20:15"],
+  ["2026-12-02", "2026-12-02T20:15"],
+] as const;
 export function PerpView() {
   const [data, setData] = useState<Dashboard | null>(null),
     [points, setPoints] = useState<SeriesPoint[]>([]),
@@ -140,18 +205,19 @@ export function PerpView() {
     [loading, setLoading] = useState(true),
     [pro, setPro] = useState(false),
     [asOf, setAsOf] = useState<number | null>(null),
-    [date, setDate] = useState("2026-08-19T12:15"),
-    [days, setDays] = useState(7);
+    [date, setDate] = useState<string>(CASE_DAYS[0][1]),
+    [days, setDays] = useState(7),
+    [outcome, setOutcome] = useState(false);
   const refresh = useCallback(
     async (signal?: AbortSignal) => {
       setLoading(true);
       setError("");
-      const q = `coin=BTC&tf=1h&days=${days}${asOf == null ? "" : `&asOf=${asOf}`}`;
+      const q = `coin=BTC&tf=1h&days=${days}${asOf == null ? "" : `&asOf=${asOf}&outcome=${outcome ? 1 : 0}`}`;
       try {
         const res = await Promise.all([
           fetch("/api/perp/dashboard?" + q, { signal }),
           fetch("/api/perp/series?" + q, { signal }),
-          fetch("/api/perp/research?coin=BTC", { signal }),
+          fetch(`/api/perp/research?coin=BTC${asOf != null && !outcome ? `&asOf=${asOf}` : ""}`, { signal }),
         ]);
         if (res.some((r) => !r.ok))
           throw new Error("请求失败或请求过于频繁，请稍后重试。");
@@ -160,12 +226,17 @@ export function PerpView() {
         setPoints(s.points);
         setStudy(r);
       } catch (e) {
-        if ((e as Error).name !== "AbortError") setError((e as Error).message);
+        if ((e as Error).name !== "AbortError")
+          setError(
+            e instanceof TypeError
+              ? "网络连接失败，请稍后重试。"
+              : "数据读取失败或请求过于频繁，请稍后重试。",
+          );
       } finally {
         if (!signal?.aborted) setLoading(false);
       }
     },
-    [asOf, days],
+    [asOf, days, outcome],
   );
   useEffect(() => {
     setData(null);
@@ -194,6 +265,19 @@ export function PerpView() {
     normal: "未形成强响应背离",
     unknown: "价格响应证据不足",
   };
+  const stateRows = (study?.rows ?? [])
+    .filter(
+      (r) =>
+        r.split === "retrospective" &&
+        ((s?.tags as string[] | undefined)?.includes(r.id) ?? false),
+    )
+    .sort((a, b) => a.horizon - b.horizon)
+    .slice(0, 8);
+  const primaryRows = (study?.rows ?? [])
+    .filter((r) => r.split === "retrospective" && r.qPrimary != null)
+    .slice(0, 12);
+  const baseFull = s ? study?.baseRates?.full?.[s.primary] : undefined,
+    baseYear = s ? study?.baseRates?.last12Months?.[s.primary] : undefined;
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -201,6 +285,11 @@ export function PerpView() {
           <p className="text-xs font-medium tracking-widest text-accent">
             BTC · PERPETUAL MARKET INTELLIGENCE
           </p>
+          {data?.simulation && (
+            <p className="text-warn">
+              模拟数据 · 仅供界面验收，不是真实市场观测
+            </p>
+          )}
           <h1 className="mt-2 text-2xl font-semibold sm:text-3xl">合约博弈</h1>
           <p className="mt-2 text-sm text-ink-2">
             看懂账户偏向、仓位变化与真实成交响应
@@ -224,6 +313,9 @@ export function PerpView() {
         </span>
         <span className="rounded-full bg-warn-soft px-3 py-1.5 text-warn">
           描述性指标 · 预测优势待验证
+        </span>
+        <span className="rounded-full bg-panel-2 px-3 py-1.5">
+          时间均为北京时间（括号内 UTC）
         </span>
         {asOf != null && (
           <span className="rounded-full bg-accent-soft px-3 py-1.5 text-accent">
@@ -261,14 +353,48 @@ export function PerpView() {
                     ? "关键历史或最新观测不足，以下原始数字可供理解，不足以形成完整市场判断。"
                     : "这是多项独立条件组成的市场结构描述，不能据此确认下一步一定上涨或下跌。"}
                 </p>
+                {baseFull && (
+                  <p className="mt-2 text-sm text-ink-2">
+                    这个状态在全部历史里占 {pct(baseFull.share)}（{baseFull.hours}{" "}
+                    个小时），独立事件 {baseFull.independentEvents24h} 次，中位持续{" "}
+                    {baseFull.medianRunHours == null
+                      ? "未知"
+                      : num(baseFull.medianRunHours, 0) + " 小时"}
+                    {baseYear ? `；最近 12 个月占 ${pct(baseYear.share)}` : ""}。
+                  </p>
+                )}
               </div>
-              <div>
+              <div className="min-w-0">
                 <p className="text-xs text-ink-3">
                   最后已确认收盘 · 非即时价格
                 </p>
                 <p className="mt-1 text-2xl tabular-nums">
                   {num(f.price)} <span className="text-sm">USDT</span>
                 </p>
+                <p className="mt-3 text-xs text-ink-3">
+                  即时价格 · 单独一路，不进入状态计算
+                </p>
+                {data.realtime.price == null ? (
+                  <p className="mt-1 text-sm text-ink-2">
+                    {data.realtime.reason ?? "即时价格暂不可用"}
+                  </p>
+                ) : (
+                  <>
+                    <p className="mt-1 text-xl tabular-nums">
+                      {num(data.realtime.price)}{" "}
+                      <span className="text-sm">USDT</span>
+                      {data.realtime.change24 != null && (
+                        <span className="ml-2 text-sm">
+                          24h {data.realtime.change24 >= 0 ? "+" : ""}
+                          {num(data.realtime.change24, 2)}%
+                        </span>
+                      )}
+                    </p>
+                    <p className="text-xs text-ink-3">
+                      {time(data.realtime.at)}
+                    </p>
+                  </>
+                )}
               </div>
             </div>
             <p className="mt-3 text-sm text-ink-2">
@@ -280,6 +406,11 @@ export function PerpView() {
                 )
                 .join(" · ")}
             </p>
+            {f.quadrant && (
+              <p className="mt-2 text-sm text-ink-2">
+                价格与未平仓的组合：{QUADRANT_LABELS[f.quadrant]}
+              </p>
+            )}
             <dl className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {[
                 [
@@ -358,17 +489,22 @@ export function PerpView() {
               <AccountCard
                 title="全账户偏向"
                 value={f.accounts.all}
+                term="share"
                 pro={pro}
               />
               <AccountCard
                 title="大户账户偏向"
                 value={f.accounts.topAccount}
+                top
+                term="topAccount"
                 pro={pro}
               />
               <AccountCard
                 title="大户持仓规模"
                 value={f.accounts.topPosition}
                 position
+                top
+                term="topPosition"
                 pro={pro}
               />
             </div>
@@ -379,6 +515,7 @@ export function PerpView() {
               {pro &&
                 `D1=${num(f.divergence.d1, 4)}，D2=${num(f.divergence.d2, 4)}，D=${num(f.divergence.d, 4)}；D为log ratio差。`}
             </p>
+            <Term k="divergence" pro={pro} />
           </section>
           <section>
             <h2 className="mb-3 text-lg font-semibold">仓位在增加，还是退出</h2>
@@ -389,7 +526,10 @@ export function PerpView() {
                 <p className="mt-2 text-sm">
                   24小时前 {num(f.oi.before24, 0)} BTC → 当前；24h{" "}
                   {pct(f.oi.change24, 2)} · 4h {pct(f.oi.change4, 2)}
+                  {tiny(f.oi.change24, DISPLAY.tinyOiChange) &&
+                    " · 24 小时变化不到 1%，幅度很小"}
                 </p>
+                <Term k="oi" pro={pro} />
                 <p className="mt-3 text-sm text-ink-2">
                   每份合约都有多空对手方。数量增加无法识别新增多单或空单，也不表示实际杠杆倍数。
                 </p>
@@ -397,8 +537,8 @@ export function PerpView() {
                   <summary className="cursor-pointer">来源与公式</summary>
                   <p>
                     Binance BTCUSDT · {time(f.oi.at)}；变化 = 当前基础币 OI /
-                    过去 OI − 1。过去90天变化分位 {pct(f.oi.rank.value)}，
-                    {f.oi.rank.n} 个样本。缺锚点返回暂无。
+                    过去 OI − 1。过去90天变化分位 {pct(f.oi.rank.value)}（中位数{" "}
+                    {pct(f.oi.rank.median, 2)}），{f.oi.rank.n} 个样本。缺锚点返回暂无。
                   </p>
                 </details>
               </article>
@@ -418,7 +558,10 @@ export function PerpView() {
                         ? "空头付给多头"
                         : "该次费率为零"
                     : "缺少已结算数据"}
+                  {tiny(f.funding?.f8, DISPLAY.tinyFundingF8) &&
+                    " · 折算 8 小时费率不到 0.002%，幅度很小"}
                 </p>
+                <Term k="funding" pro={pro} />
                 <p className="mt-3 text-sm text-ink-2">
                   1万 U 名义仓位每次约{" "}
                   {num(f.funding ? Math.abs(f.funding.cost) : null)}{" "}
@@ -428,12 +571,32 @@ export function PerpView() {
                   )}{" "}
                   U。不是固定保证金成本，也不是未来实际账单。
                 </p>
+                {f.funding?.daily != null && (
+                  <ul className="mt-2 space-y-1 text-sm text-ink-2">
+                    {DISPLAY.leverageExamples.map((lev) => {
+                      const share = marginCost(
+                        f.funding!.rate,
+                        f.funding!.intervalHours,
+                        lev,
+                        DISPLAY.notional,
+                      );
+                      return (
+                        <li key={lev}>
+                          {lev} 倍杠杆：保证金 {num(DISPLAY.notional / lev, 0)} U，
+                          每天约 {num(Math.abs(f.funding!.daily!))} U（占保证金{" "}
+                          {pct(share == null ? null : Math.abs(share), 3)}）
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
                 <details className="mt-3 text-sm">
                   <summary className="cursor-pointer">来源与公式</summary>
                   <p>
                     Binance · {time(f.funding?.t)}
                     ；单次名义价值×费率；8h归一为费率×8/实际周期。周期未知不归一。历史分位{" "}
-                    {pct(f.funding?.rank.value)}。正费率可能只是正常基准。
+                    {pct(f.funding?.rank.value)}（中位数{" "}
+                    {pct(f.funding?.rank.median, 4)}）。正费率可能只是正常基准。
                   </p>
                 </details>
               </article>
@@ -462,6 +625,12 @@ export function PerpView() {
                       right="主动卖"
                     />
                     <p className="mt-4">净主动成交 {num(v?.delta)} BTC</p>
+                    {tiny(v?.imbalance, DISPLAY.tinyImbalance) && (
+                      <p className="mt-1 text-sm text-ink-2">
+                        主动买卖差距不到成交量的 2%，幅度很小。
+                      </p>
+                    )}
+                    <Term k="imbalance" pro={pro} />
                     <p className="mt-3 text-sm text-ink-2">
                       买量减卖量，反映主动成交方向；不是人数、净资本流入，也不能识别开仓和平仓。
                     </p>
@@ -484,6 +653,7 @@ export function PerpView() {
               价格响应：{response[s.priceResponse as keyof typeof response]}
               。同期 z4 = {num(f.z4)}，仅为稳健波动归一，不是概率。
             </p>
+            <Term k="z" pro={pro} />
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
               <p className="rounded-xl bg-panel-2 p-4 text-sm">
                 Coinbase 修正溢价：{pct(data.background.premium?.value, 3)}
@@ -502,34 +672,30 @@ export function PerpView() {
           <section className={box}>
             <h2 className="text-lg font-semibold">反转条件观察</h2>
             <p className="mt-2 text-sm text-ink-2">
-              双向证据，不是完成进度，也不要求全部通过。多头账户超过80%时仍可能反转。
+              六个方向各看一遍，支持与反对都列出来。这是双向证据，不是完成进度，也不要求全部通过。多头账户超过80%时仍可能反转。
             </p>
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              {[
+              {(
                 [
-                  "下方观察",
-                  f.sweepLow,
-                  f.breakUp,
-                  s.spotFlow === "unknown" ? null : s.spotFlow === "strongBuy",
-                ],
-                [
-                  "上方观察",
-                  f.sweepHigh,
-                  f.breakDown,
-                  s.spotFlow === "unknown" ? null : s.spotFlow === "strongSell",
-                ],
-              ].map(([title, sweep, breakout, spot]) => (
-                <div key={String(title)} className="rounded-xl bg-panel-2 p-4">
-                  <h3 className="font-medium">{String(title)}</h3>
-                  <ul className="mt-2 space-y-2 text-sm text-ink-2">
-                    {[
-                      ["独立7日扫低/扫高收回", sweep],
-                      ["两根小时收盘维持24h突破", breakout],
-                      ["现货强成交支持", spot],
-                    ].map(([label, value]) => (
-                      <li key={String(label)}>
-                        {String(label)}：
-                        {value == null ? "未知" : value ? "支持" : "未满足"}
+                  ["下方观察（反转向上）", data.reversal.long],
+                  ["上方观察（反转向下）", data.reversal.short],
+                ] as const
+              ).map(([title, items]) => (
+                <div key={title} className="rounded-xl bg-panel-2 p-4">
+                  <h3 className="font-medium">{title}</h3>
+                  <ul className="mt-2 space-y-3 text-sm text-ink-2">
+                    {items.map((it) => (
+                      <li key={it.id}>
+                        <span className="font-medium text-ink">
+                          {it.label}
+                        </span>
+                        <span className="ml-2 rounded bg-panel px-2 py-0.5 text-xs">
+                          {SIDE_TEXT[it.side]}
+                        </span>
+                        <span className="block text-xs text-ink-3">
+                          {it.plain}
+                        </span>
+                        <span className="block">{it.detail}</span>
                       </li>
                     ))}
                   </ul>
@@ -545,15 +711,14 @@ export function PerpView() {
       <section className={box}>
         <h2 className="text-lg font-semibold">时光机与共享时间轴</h2>
         <p className="mt-2 text-sm text-ink-2">
-          输入 UTC
-          时间。只显示该时点可用的数据；历史发布时间为估算，候选案例不构成无偏验证。
+          输入北京时间。只显示该时点可用的数据；历史发布时间为估算，候选案例不构成无偏验证。
         </p>
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            const t = Date.parse(date + "Z") / 1000;
+            const t = Date.parse(date + ":00+08:00") / 1000;
             if (!Number.isFinite(t) || t > Date.now() / 1000) {
-              setError("请选择有效的过去 UTC 时间");
+              setError("请选择有效的过去北京时间");
               return;
             }
             setAsOf(t);
@@ -561,7 +726,7 @@ export function PerpView() {
           className="mt-4 flex flex-wrap items-end gap-3"
         >
           <label className="min-w-0 text-sm">
-            历史时点（UTC）
+            历史时点（北京时间）
             <input
               type="datetime-local"
               value={date}
@@ -582,20 +747,18 @@ export function PerpView() {
           </button>
         </form>
         <div className="mt-4 flex flex-wrap gap-2">
-          {["2026-08-19", "2026-09-23", "2026-11-01", "2026-12-02"].map(
-            (day) => (
-              <button
-                key={day}
-                onClick={() => {
-                  setDate(day + "T12:15");
-                  setAsOf(Date.parse(day + "T12:15:00Z") / 1000);
-                }}
-                className="rounded-lg border border-line px-3 py-2 text-xs"
-              >
-                {day} 待核实案例
-              </button>
-            ),
-          )}
+          {CASE_DAYS.map(([day, local]) => (
+            <button
+              key={day}
+              onClick={() => {
+                setDate(local);
+                setAsOf(Date.parse(local + ":00+08:00") / 1000);
+              }}
+              className="rounded-lg border border-line px-3 py-2 text-xs"
+            >
+              {day} 待核实案例
+            </button>
+          ))}
         </div>
         <div className="my-4 flex flex-wrap gap-2">
           {[1, 7, 30, 90].map((d) => (
@@ -609,33 +772,70 @@ export function PerpView() {
             </button>
           ))}
         </div>
+        <label className="my-4 flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            disabled={asOf == null}
+            checked={outcome}
+            onChange={(e) => setOutcome(e.target.checked)}
+          />
+          显式显示事后结果（使用未来数据）
+        </label>
+        {data?.outcomes && (
+          <div className="my-4 rounded-xl bg-panel-2 p-4 text-sm text-ink-3">
+            <p>
+              事后结果：从决策后第一根小时开盘起算，不能作为当时证据或预测。资金费缺失时净收益未知。
+            </p>
+            {data.outcomes.map((r) => (
+              <p key={r.horizon} className="mt-2">
+                {r.horizon}小时：多头毛收益 {pct(r.long?.gross, 2)} / 估算净收益{" "}
+                {pct(r.long?.net, 2)}；空头估算净收益 {pct(r.short?.net, 2)}
+              </p>
+            ))}
+          </div>
+        )}
         <LinkedChart points={points} />
       </section>
       <section className={box}>
         <h2 className="text-lg font-semibold">历史研究 · 不以案例证明预测力</h2>
-        <p className="mt-3 leading-7">
-          {study?.verdict ?? "独立研究报告待生成"}
-        </p>
+        <p className="mt-3 leading-7">{study?.verdict ?? "独立研究报告待生成"}</p>
         <p className="mt-2 text-sm text-ink-2">
-          样本收益扣除预注册成本；按不重叠事件统计。下面是最终回顾性测试，仍需前瞻验证；CI为均值区间，不是单次行情范围。
+          样本收益扣除预注册成本；按不重叠事件统计。通过晋级门槛{" "}
+          {study?.acceptance?.retrospectivePassed ?? 0} 个、前瞻验证{" "}
+          {study?.acceptance?.forwardPassed ?? 0}{" "}
+          个；没有可证明的优势。CI为均值区间，不是单次行情范围。
         </p>
-        <div className="mt-4 grid gap-3 md:grid-cols-2">
-          {(study?.rows ?? [])
-            .filter(
-              (r) =>
-                r.split === "retrospective" &&
-                r.horizon === 24 &&
-                (s?.tags.includes(r.id as never) || r.id === "share-0.8"),
-            )
-            .slice(0, 6)
-            .map((r) => (
-              <article key={r.id} className="rounded-xl bg-panel-2 p-4 text-sm">
+        {study?.dataVersion && (
+          <p className="mt-2 text-xs text-ink-3">
+            报告 {study.version} · 数据版本 {study.dataVersion.slice(0, 12)}… ·
+            覆盖到{" "}
+            {study.coverageEnd
+              ? study.coverageEnd.replace("T", " ").slice(0, 16) + " UTC"
+              : "未知"}
+          </p>
+        )}
+        {stateRows.length === 0 ? (
+          <p className="mt-4 text-sm text-ink-2">
+            当前状态（{s ? LABELS[s.primary] : "未知"}）在最终回顾期没有对应的状态假设结果，或该时点还没有研究报告；下面只列预注册主假设。
+          </p>
+        ) : (
+          <div className="mt-4 grid gap-3 md:grid-cols-2">
+            {stateRows.map((r) => (
+              <article
+                key={r.id + "-" + r.horizon}
+                className="rounded-xl bg-panel-2 p-4 text-sm"
+              >
                 <h3>
-                  {r.family} · {r.id} · 24小时
+                  {r.family} · {r.id} · {r.horizon}小时
+                  {r.description ? ` · ${r.description}` : ""}
                 </h3>
+                <p className="mt-1 text-xs text-ink-3">
+                  检验方向：{r.direction === -1 ? "之后下跌（做空）" : "之后上涨（做多）"}
+                </p>
                 <p className="mt-2">
-                  事件 {r.stats.n}，净收益可用 {r.stats.netN}；平均{" "}
-                  {pct(r.stats.mean, 3)}
+                  事件 {r.stats.n}，净收益可用 {r.stats.netN}；平均净收益{" "}
+                  {pct(r.stats.mean, 3)}（毛收益 {pct(r.stats.grossMean, 3)}，资金费{" "}
+                  {pct(r.stats.fundingMean, 3)}）
                 </p>
                 <p>
                   95%区间{" "}
@@ -646,6 +846,7 @@ export function PerpView() {
                 <p>
                   匹配对照差 {pct(r.controls.matched?.edge, 3)} · q{" "}
                   {num(r.q, 4)}
+                  {r.qPrimary != null && ` · 主假设族 q ${num(r.qPrimary, 4)}`}
                 </p>
                 <p>
                   MAE {pct(r.stats.maeMean)} · MFE {pct(r.stats.mfeMean)}
@@ -653,7 +854,29 @@ export function PerpView() {
                 <p className="mt-2 text-warn">{r.verdict}</p>
               </article>
             ))}
-        </div>
+          </div>
+        )}
+        <details open={pro || undefined} className="mt-4 text-sm">
+          <summary className="cursor-pointer py-2">
+            预注册主假设族（{study?.primaryHypotheses?.variants.length ?? 0} 条，
+            {study?.primaryHypotheses?.horizon ?? 24}小时）
+          </summary>
+          <p className="text-ink-2">
+            {study?.primaryHypotheses?.declaredAfter ?? ""}
+          </p>
+          <p className="mt-1 text-ink-2">
+            {study?.bhFamily?.gate ?? ""}
+          </p>
+          <ul className="mt-2 space-y-2 text-ink-2">
+            {primaryRows.map((r) => (
+              <li key={r.id}>
+                {r.family} · {r.id}：事件 {r.stats.n}，平均净收益{" "}
+                {pct(r.stats.mean, 3)}，主假设族 q {num(r.qPrimary, 4)} —{" "}
+                {r.verdict}
+              </li>
+            ))}
+          </ul>
+        </details>
         <details className="mt-4 text-sm">
           <summary className="cursor-pointer py-2">
             研究边界与未完成验证
@@ -679,6 +902,15 @@ export function PerpView() {
           <p className="mt-3 text-sm text-ink-2">
             {data.availability}。算法 {data.version}
             。数据缺失不代表数值为零。最新接口可能落后于真实行情。
+          </p>
+          <p className="mt-2 text-sm text-ink-2">
+            状态来源：{data.engine.from === "table" ? "已存储状态表" : "按需重算"}；状态表{" "}
+            {data.engine.freshness.rows} 行，最新时点{" "}
+            {time(data.engine.freshness.latestAsOf)}，落后{" "}
+            {data.engine.freshness.behindHours == null
+              ? "未知"
+              : data.engine.freshness.behindHours + " 小时"}
+            。
           </p>
           <pre className="mt-4 max-h-80 overflow-auto whitespace-pre-wrap break-all text-xs text-ink-3">
             {JSON.stringify(data.dataHealth, null, 2)}

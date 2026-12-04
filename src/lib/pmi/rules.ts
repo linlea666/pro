@@ -1,7 +1,10 @@
-/** Frozen research defaults, descriptive only. Do not tune against known cases. */
+/**
+ * Frozen research defaults, descriptive only. Do not tune against known cases.
+ * RULES holds every threshold that can change a classification or a research number.
+ */
 export const RULES = Object.freeze({
   version: "pmi-btc-1.0.0",
-  researchVersion: "pmi-study-1.0.1",
+  researchVersion: "pmi-study-1.1.0",
   delay: 900,
   hour: 3600,
   ratioAge: 1800,
@@ -26,6 +29,31 @@ export const RULES = Object.freeze({
   cost: 0.0015,
   horizons: [4, 24, 72, 168] as readonly number[],
 });
+
+/**
+ * Confirmation / invalidation of the S11 / S12 candidates. Versioned separately from RULES because it only
+ * decides when a candidate may be labelled as a confirmed local turn, never which state applies.
+ */
+export const CONFIRM = Object.freeze({
+  version: "pmi-confirm-1.1.0",
+  /** Two consecutive 1h closes beyond the previous 24h extreme, spot order flow not reversed. */
+  bars: 2,
+});
+
+/**
+ * Display-only parameters. Nothing here may be read by features.ts / state.ts / evidence.ts:
+ * they only format what the engine already decided. A unit test enforces that.
+ */
+export const DISPLAY = Object.freeze({
+  version: "pmi-display-1.0.0",
+  tinyOiChange: 0.01,
+  tinyShareChangePP: 1,
+  tinyImbalance: 0.02,
+  tinyFundingF8: 0.00002,
+  leverageExamples: [1, 5, 10, 20] as readonly number[],
+  notional: 10000,
+});
+
 export const LABELS = {
   S00: "未形成明确结构",
   S01: "逆势多头积累候选",
@@ -42,4 +70,66 @@ export const LABELS = {
   S12: "上方反转候选",
   unknown: "证据不足，暂不判断",
   conflict: "证据分歧",
+} as const;
+
+/** Plain-language wording for a term; the professional mode keeps the formula next to it. */
+export const PLAIN = {
+  rank: {
+    term: "历史分位",
+    plain: "和过去 365 天自己的同类读数比，现在排第几。95% 表示比过去 95% 的时间都高。",
+    formula: "rank=(#past<x+0.5*#past=x)/n，只用更早的样本",
+  },
+  z: {
+    term: "z 值",
+    plain: "这段涨跌相当于自己平时波动（过去 30 天）的几倍。1 倍是平常，越大越少见。",
+    formula: "z_h=ln(P_t/P_{t-h})/(sigma*sqrt(h))，sigma=1.4826*MAD(1h 收益)",
+  },
+  imbalance: {
+    term: "主动成交不平衡",
+    plain: "主动买和主动卖谁多。+0.2 表示主动买比主动卖多出总成交量的 20%。",
+    formula: "imbalance=(2*buy-total)/total，4 小时窗口",
+  },
+  cvd: {
+    term: "CVD",
+    plain: "把每小时的「主动买减主动卖」一直加起来，只看方向变化，不看绝对金额。",
+    formula: "Σ(2*buy-total)，起点可重置",
+  },
+  oi: {
+    term: "未平仓合约数量 OI",
+    plain: "现在还开着的合约有多少。它增加只说明有新增合约，不说明是谁在开多还是开空。",
+    formula: "OI_t/OI_{t-h}-1，基础币数量口径",
+  },
+  funding: {
+    term: "资金费率",
+    plain: "每隔一段时间，多头和空头之间互相付的钱。正数表示多头付给空头。",
+    formula: "f8=已结算费率*8/实际周期，90 天分位",
+  },
+  share: {
+    term: "多空账户占比",
+    plain: "按账户个数数：100 个账户里有多少个持多头。这是人数，不是资金量。",
+    formula: "long=R/(1+R)，有原始占比时优先用原始值",
+  },
+  topAccount: {
+    term: "大户账户多空比",
+    plain: "交易所按保证金余额（含浮动盈亏）排前 20% 的账户，按个数数多空。名单会随余额变化，不是固定一批人。",
+    formula: "同全账户口径，样本为大额保证金账户",
+  },
+  topPosition: {
+    term: "大户持仓多空比",
+    plain: "同一批大户账户，按持仓规模算多空占比。这是仓位大小，不是人数。",
+    formula: "同全账户口径，按持仓量加权",
+  },
+  divergence: {
+    term: "人数与仓位分歧",
+    plain: "全账户多头占比 减去 大户持仓多头占比。正数表示人数上偏多、仓位上没那么偏多。",
+    formula: "D1=ln(R_all)-ln(R_topAccount)，D2=ln(R_topAccount)-ln(R_topPosition)",
+  },
+} as const;
+
+/** OI x price combinations. Description only: it never says which side opened. */
+export const QUADRANT_LABELS = {
+  priceUpOiUp: "价格上涨 + 未平仓增加：有人在新增合约，方向无法从这两个数判断",
+  priceUpOiDown: "价格上涨 + 未平仓减少：有合约在平掉，方向无法从这两个数判断",
+  priceDownOiUp: "价格下跌 + 未平仓增加：有人在新增合约，方向无法从这两个数判断",
+  priceDownOiDown: "价格下跌 + 未平仓减少：有合约在平掉，方向无法从这两个数判断",
 } as const;

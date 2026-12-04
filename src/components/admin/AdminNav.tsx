@@ -9,12 +9,13 @@ const ITEMS: { href: string; label: string; soon?: string }[] = [
   { href: "/admin/coins", label: "币种" },
   { href: "/admin/research", label: "研究报告" },
   { href: "/admin/metrics", label: "产品指标" },
+  { href: "/admin/pmi", label: "合约博弈" },
   { href: "/admin/params", label: "参数调试" },
   { href: "/admin/ai", label: "AI 配置" },
   { href: "/admin/settings", label: "系统设置" },
 ];
 
-export function AdminNav({ username, ready = ["/admin", "/admin/logs", "/admin/coins", "/admin/research", "/admin/metrics", "/admin/params", "/admin/ai", "/admin/settings"] }: { username: string; ready?: string[] }) {
+export function AdminNav({ username, ready = ["/admin", "/admin/logs", "/admin/coins", "/admin/research", "/admin/metrics", "/admin/pmi", "/admin/params", "/admin/ai", "/admin/settings"] }: { username: string; ready?: string[] }) {
   const path = usePathname();
   const logout = async () => {
     await fetch("/api/admin/logout", { method: "POST" });

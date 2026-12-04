@@ -1,0 +1,19 @@
+{
+  "scope": "Authorized read-only production inspection; no migration/deployment",
+  "release": "20261130005057-77115202d7",
+  "schema": 14,
+  "databaseApproxMiB": 338,
+  "freeDiskApproxGiB": 25,
+  "service": "active",
+  "btc": {"perp1h":17534,"spot1h":2802,"openInterest":44893,"funding":2190},
+  "localRestStatus":451,
+  "productionRestStatus":200,
+  "overlapDateUtc":"2026-12-02",
+  "reconciliation":[
+    {"endpoint":"globalLongShortAccountRatio","matched":96,"maxAbsoluteRatioError":0.000800639999999575,"firstRest":2.5063,"firstArchive":2.50579132},
+    {"endpoint":"topLongShortAccountRatio","matched":96,"maxAbsoluteRatioError":0.0010396499999996145,"firstRest":2.9809,"firstArchive":2.98038126},
+    {"endpoint":"topLongShortPositionRatio","matched":96,"maxAbsoluteRatioError":0.000048000000000048004,"firstRest":2.2935,"firstArchive":2.293492},
+    {"endpoint":"openInterestHist","matched":96,"maxAbsoluteBtcError":0,"firstRest":102130.405,"firstArchive":102130.405}
+  ],
+  "limitation":"Account ratio differences exceed simple four-decimal ratio rounding; share rounding is a possible explanation, not established. Both sources retained, no claims of exact equality."
+}

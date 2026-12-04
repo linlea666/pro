@@ -342,10 +342,15 @@ export function selectEvents(
   });
   return events;
 }
+/**
+ * Data end of pmi-study-1.1.0: the public archive reached 2026-12-03. pmi-study-1.0.1 ended at
+ * 2026-12-03T00:00:00Z. Extending the data does not change any threshold and is not forward validation.
+ */
+export const STUDY_END = Date.parse("2026-12-04T00:00:00Z") / 1000;
 export function splitAt(t: number) {
   const train = Date.parse("2024-12-02T00:00:00Z") / 1000,
     val = Date.parse("2025-12-02T00:00:00Z") / 1000,
-    end = Date.parse("2026-12-03T00:00:00Z") / 1000,
+    end = STUDY_END,
     embargo = 168 * 3600;
   if (
     Math.abs(t - train) <= embargo ||
@@ -355,14 +360,54 @@ export function splitAt(t: number) {
     return "purged";
   return t < train ? "train" : t < val ? "validation" : "retrospective";
 }
+/**
+ * Resample whole clusters (calendar months) instead of single events. Events inside one month are not
+ * independent, so an event-level interval is too narrow; this one can only make the gate harder to pass.
+ */
+export function clusterInterval(
+  values: number[],
+  clusters: number[],
+  rounds = 1000,
+) {
+  if (values.length < 10) return null;
+  const groups = new Map<number, number[]>();
+  values.forEach((v, i) => {
+    const g = groups.get(clusters[i]);
+    if (g) g.push(v);
+    else groups.set(clusters[i], [v]);
+  });
+  const keys = [...groups.keys()];
+  if (keys.length < 4) return null;
+  const random = rng();
+  const means = Array.from({ length: rounds }, () => {
+    let s = 0,
+      n = 0;
+    for (let k = 0; k < keys.length; k++) {
+      for (const v of groups.get(keys[Math.floor(random() * keys.length)])!) {
+        s += v;
+        n++;
+      }
+    }
+    return s / n;
+  }).sort((a, b) => a - b);
+  return [means[Math.floor(rounds * 0.025)], means[Math.floor(rounds * 0.975)]];
+}
+
 /** Paired within-time-stratum controls. Pair spans are non-overlapping, no reuse. */
-export function comparePairs(pairs: { signal: Trade; control: Trade }[]) {
-  const diff = pairs.flatMap((p) =>
-    p.signal.net == null || p.control.net == null
-      ? []
-      : [p.signal.net - p.control.net],
+export function comparePairs(
+  pairs: { signal: Trade; control: Trade; cluster?: number }[],
+) {
+  const kept = pairs.filter(
+    (p) => p.signal.net != null && p.control.net != null,
   );
+  const diff = kept.map((p) => p.signal.net! - p.control.net!);
   const ci = interval(diff);
+  const clusterCi = kept.every((p) => p.cluster != null)
+    ? clusterInterval(
+        diff,
+        kept.map((p) => p.cluster!),
+      )
+    : null;
   let p: number | null = null;
   if (diff.length >= 10) {
     const random = rng();
@@ -375,5 +420,30 @@ export function comparePairs(pairs: { signal: Trade; control: Trade }[]) {
     }
     p = (extreme + 1) / 2000;
   }
-  return { n: diff.length, edge: mean(diff), ci95: ci, p };
+  return {
+    n: diff.length,
+    edge: mean(diff),
+    ci95: ci,
+    clusterCi95: clusterCi,
+    p,
+  };
 }
+
+/**
+ * The ten pre-registered primary hypotheses: one variant per family, at the 24h horizon. Each was picked
+ * from the specification's own default wording (for example "V1 默认主规则仅 rank>=0.95"), not from any
+ * result. Every other variant, horizon and split is exploratory.
+ */
+export const PRIMARY: Record<string, string> = {
+  "PMI-01": "rank95",
+  "PMI-02": "duration-24",
+  "PMI-03": "d-level-1",
+  "PMI-04": "contrarian--1",
+  "PMI-05": "exit--1-true",
+  "PMI-06": "absorb-1",
+  "PMI-07": "trap-1",
+  "PMI-08": "ablation-1-4",
+  "PMI-09": "counterexample-0.8",
+  "PMI-10": "confirm-1",
+};
+export const PRIMARY_HORIZON = 24;

@@ -1,8 +1,8 @@
 import type { NextRequest } from "next/server";
 import { limited, withRoute } from "@/lib/server/route";
-import { dashboard, parseQuery } from "@/lib/pmi/page";
+import { dashboardLive, parseQuery } from "@/lib/pmi/page";
 export const dynamic = "force-dynamic";
-export const GET = withRoute("pmi-dashboard", (req: NextRequest) => {
+export const GET = withRoute("pmi-dashboard", async (req: NextRequest) => {
   const blocked = limited(req, "pmi", 20);
   if (blocked) return blocked;
   let q;
@@ -14,7 +14,7 @@ export const GET = withRoute("pmi-dashboard", (req: NextRequest) => {
       { status: 400 },
     );
   }
-  return Response.json(dashboard(q.asOf), {
+  return Response.json(await dashboardLive(q.asOf, q.outcome, q.replay), {
     headers: { "cache-control": "no-store" },
   });
 });

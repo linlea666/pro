@@ -3,7 +3,8 @@ Usage: python3 scripts/research-data/pmi-download.py --from 2021-01-01 --to 2026
 No database writes; ingest verified files separately with pmi-import.ts.
 """
 import argparse, concurrent.futures, datetime as dt, hashlib, io, json, pathlib, time, urllib.request, urllib.error, zipfile
-p=argparse.ArgumentParser();p.add_argument('--from',dest='start',default='2021-01-01');p.add_argument('--to',default='2026-12-02');p.add_argument('--dir',default='data/pmi-archives');p.add_argument('--workers',type=int,default=4);p.add_argument('--kind',choices=['all','bars'],default='all');a=p.parse_args()
+p=argparse.ArgumentParser();p.add_argument('--from',dest='start',default='2021-01-01');p.add_argument('--to',default='2026-12-02');p.add_argument('--dir',default='data/pmi-archives');p.add_argument('--workers',type=int,default=4);p.add_argument('--kind',choices=['all','bars','r10'],default='all');p.add_argument('--stride',type=int,default=1);a=p.parse_args()
+# R10 exact cross-check: 5m klines (with taker buy base/quote volume) for every day in range.
 root=pathlib.Path(a.dir);root.mkdir(parents=True,exist_ok=True)
 start=dt.date.fromisoformat(a.start);end=dt.date.fromisoformat(a.to)
 if start>end or (end-start).days>2557: raise ValueError('range must be 0..7 years')
@@ -22,6 +23,11 @@ for m in months:
 for d in dates:
  if d >= end.replace(day=1)-dt.timedelta(days=31):
   for market in ['futures/um','spot']: paths.append(f'{market}/daily/klines/BTCUSDT/1h/BTCUSDT-1h-{d}.zip')
+if a.kind=='r10':
+ root=pathlib.Path('data/pmi-r10-5m');root.mkdir(parents=True,exist_ok=True)
+ # stride>1 samples every Nth day; the two case months are always taken in full.
+ keep=[d for i,d in enumerate(dates) if i%max(1,a.stride)==0 or d.strftime('%Y-%m') in ('2026-08','2025-12')]
+ paths=[f'futures/um/daily/klines/BTCUSDT/5m/BTCUSDT-5m-{d}.zip' for d in keep]
 def get(url):
  with urllib.request.urlopen(url,timeout=25) as r:return r.read()
 def download(path):
@@ -48,7 +54,7 @@ def download(path):
  return result
 if a.kind=='bars':paths=[p for p in paths if '/metrics/' not in p]
 results=[]
-with concurrent.futures.ThreadPoolExecutor(max_workers=max(1,min(a.workers,4))) as pool:
+with concurrent.futures.ThreadPoolExecutor(max_workers=max(1,min(a.workers,16))) as pool:
  for result in pool.map(download,paths):
   results.append(result)
   if len(results)%50==0:

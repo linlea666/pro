@@ -13,6 +13,7 @@ export type Metric =
   | "oi"
   | "oiUsd"
   | "takerRatio";
+export type Origin = "archive" | "rest";
 export interface Observation {
   source: Source;
   symbol: "BTCUSDT";
@@ -23,7 +24,7 @@ export interface Observation {
   value: number;
   long?: number | null;
   short?: number | null;
-  origin: "archive" | "rest";
+  origin: Origin;
   availability: "estimated" | "received";
   quality: "valid" | "partial" | "invalid";
   rawRef: string;
@@ -60,6 +61,8 @@ export interface Rank {
   n: number;
   spanHours: number;
   coverage: number;
+  /** Median of the same past-only reference window (display reference for the rank). */
+  median: number | null;
 }
 export interface Share {
   long: number;
@@ -79,8 +82,16 @@ export interface Account {
   rank: Rank;
   at: number | null;
   availableAt: number | null;
+  origin: Origin | null;
 }
 export type Background = "up" | "down" | "range" | "mixed" | "unknown";
+/** Pure description of the OI x price combination. Never infers which side opened. */
+export type Quadrant =
+  | "priceUpOiUp"
+  | "priceUpOiDown"
+  | "priceDownOiUp"
+  | "priceDownOiDown"
+  | null;
 export interface Frame {
   asOf: number;
   confirmedAt: number | null;
@@ -106,6 +117,7 @@ export interface Frame {
     change168: number | null;
     rank: Rank;
     at: number | null;
+    origin: Origin | null;
   };
   perpFlow: Flow | null;
   spotFlow: Flow | null;
@@ -121,11 +133,16 @@ export interface Frame {
     | null;
   sweepLow: boolean | null;
   sweepHigh: boolean | null;
+  /** Low of the bar that swept the previous 7-day low (only when sweepLow is true). */
+  sweepLowLevel: number | null;
+  /** High of the bar that swept the previous 7-day high (only when sweepHigh is true). */
+  sweepHighLevel: number | null;
   breakUp: boolean | null;
   breakDown: boolean | null;
   recentDown: boolean;
   recentUp: boolean;
   crowdHours: number;
+  quadrant: Quadrant;
   missing: { feature: string; reason: Reason }[];
 }
 export type StateId =
@@ -156,11 +173,20 @@ export interface Evidence {
   quality: string;
   explanation: string;
 }
+export type ReversalSide = "support" | "against" | "unknown" | "notApplicable";
+export interface ReversalItem {
+  id: string;
+  label: string;
+  plain: string;
+  side: ReversalSide;
+  detail: string;
+}
 export interface MarketState {
   primary: StateId | "unknown" | "conflict";
   tags: StateId[];
   confirmedReversal: boolean;
   accountCrowding: string;
+  positioningDivergence: string;
   oiCycle: string;
   priceResponse: string;
   spotFlow: string;

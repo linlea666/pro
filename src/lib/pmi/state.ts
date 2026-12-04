@@ -1,112 +1,548 @@
 import type { Frame, MarketState, StateId } from "./types.ts";
 import { RULES } from "./rules.ts";
-type Tri = boolean | null;
+
+export type Tri = boolean | null;
 const and = (...v: Tri[]): Tri =>
   v.includes(false) ? false : v.includes(null) ? null : true;
 const or = (...v: Tri[]): Tri =>
   v.includes(true) ? true : v.includes(null) ? null : false;
 const num = (v: number | null, p: (v: number) => boolean): Tri =>
   v == null ? null : p(v);
-export function conditions(f: Frame) {
-  const long = num(f.accounts.all.rank.value, (v) => v >= RULES.longRank),
-    short = num(f.accounts.all.rank.value, (v) => v <= RULES.shortRank);
-  const build = and(
-    num(f.oi.change24, (v) => v > 0),
-    num(f.oi.rank.value, (v) => v >= RULES.buildRank),
-  );
-  const reduce = and(
-      num(f.oi.change24, (v) => v < 0),
-      num(f.oi.rank.value, (v) => v <= RULES.reduceRank),
+
+/** One condition of a state rule, carrying everything an evidence row needs. */
+export interface Atom {
+  id: string;
+  label: string;
+  feature: string;
+  value: number | null;
+  unit: string;
+  window: string;
+  threshold: string;
+  tri: Tri;
+  source: string;
+  observedAt: number | null;
+  availableAt: number | null;
+  /** Leaf conditions behind a composite atom. */
+  parts?: Atom[];
+}
+export interface StateDetail {
+  /** The state holds when every group holds; a group holds when any of its atoms holds. */
+  groups: Atom[][];
+}
+export const STATE_IDS: StateId[] = [
+  "S00",
+  "S01",
+  "S02",
+  "S03",
+  "S04",
+  "S05",
+  "S06",
+  "S07",
+  "S08",
+  "S09",
+  "S10",
+  "S11",
+  "S12",
+];
+export const MIRROR: Record<StateId, StateId> = {
+  S00: "S00",
+  S01: "S02",
+  S02: "S01",
+  S03: "S04",
+  S04: "S03",
+  S05: "S06",
+  S06: "S05",
+  S07: "S08",
+  S08: "S07",
+  S09: "S10",
+  S10: "S09",
+  S11: "S12",
+  S12: "S11",
+};
+
+const atom = (
+  id: string,
+  label: string,
+  feature: string,
+  value: number | null,
+  unit: string,
+  window: string,
+  threshold: string,
+  tri: Tri,
+  source: string,
+  observedAt: number | null,
+  availableAt: number | null,
+): Atom => ({
+  id,
+  label,
+  feature,
+  value,
+  unit,
+  window,
+  threshold,
+  tri,
+  source,
+  observedAt,
+  availableAt,
+});
+const group = (id: string, label: string, parts: Atom[]): Atom => ({
+  id,
+  label,
+  feature: parts[0].feature,
+  value: parts[0].value,
+  unit: parts[0].unit,
+  window: parts[0].window,
+  threshold: parts.map((p) => p.threshold).join(" 且 "),
+  tri: and(...parts.map((p) => p.tri)),
+  source: parts[0].source,
+  observedAt: parts[0].observedAt,
+  availableAt: parts[0].availableAt,
+  parts,
+});
+
+const FUTURES = "binance-futures";
+const SPOT = "binance-spot";
+
+function atomsOf(f: Frame) {
+  const acc = f.accounts.all,
+    oi = f.oi,
+    perp = f.perpFlow?.imbalance ?? null,
+    spot = f.spotFlow?.imbalance ?? null;
+  const leaf = {
+    long: atom(
+      "longCrowd",
+      "全账户多头占比排在自身历史 95% 分位以上",
+      "allAccountRank",
+      acc.rank.value,
+      "rank",
+      "365天",
+      "≥95%",
+      num(acc.rank.value, (v) => v >= RULES.longRank),
+      FUTURES,
+      acc.at,
+      acc.availableAt,
     ),
-    flush = and(
-      num(f.oi.change24, (v) => v < 0),
-      num(f.oi.rank.value, (v) => v <= RULES.flushRank),
-    );
-  const strength = (which: "perp" | "spot", buy: boolean) =>
-    and(
-      num(
-        (which === "perp" ? f.perpFlow : f.spotFlow)?.imbalance ?? null,
-        (v) => (buy ? v > 0 : v < 0),
-      ),
-      num((which === "perp" ? f.perpRank : f.spotRank).value, (v) =>
-        buy ? v >= RULES.buyRank : v <= RULES.sellRank,
-      ),
-    );
-  const pb = strength("perp", true),
-    ps = strength("perp", false),
-    sb = strength("spot", true),
-    ss = strength("spot", false);
-  const up = f.local === "unknown" ? null : f.local === "up",
-    down = f.local === "unknown" ? null : f.local === "down",
-    flat = f.local === "unknown" ? null : f.local === "flat";
-  const upBg = f.background === "unknown" ? null : f.background === "up",
-    downBg = f.background === "unknown" ? null : f.background === "down";
-  const buyAbsorbed = and(pb, down),
-    sellAbsorbed = and(ps, up);
-  const rules: Record<StateId, Tri> = {
-    S00: false,
-    S01: and(
-      downBg,
-      down,
-      long,
-      num(f.accounts.all.change24, (v) => v >= RULES.risePP),
-      build,
+    short: atom(
+      "shortCrowd",
+      "全账户多头占比排在自身历史 5% 分位以下（空头拥挤）",
+      "allAccountRank",
+      acc.rank.value,
+      "rank",
+      "365天",
+      "≤5%",
+      num(acc.rank.value, (v) => v <= RULES.shortRank),
+      FUTURES,
+      acc.at,
+      acc.availableAt,
     ),
-    S02: and(
-      upBg,
-      up,
-      short,
-      num(f.accounts.all.change24, (v) => v <= -RULES.risePP),
-      build,
+    rise: atom(
+      "longRise",
+      "全账户多头占比 24 小时增加 3 个百分点以上",
+      "accountChange24",
+      acc.change24,
+      "pp",
+      "24h",
+      "≥+3pp",
+      num(acc.change24, (v) => v >= RULES.risePP),
+      FUTURES,
+      acc.at,
+      acc.availableAt,
     ),
-    S03: and(down, reduce),
-    S04: and(up, reduce),
-    S05: and(up, build, pb, sb),
-    S06: and(down, build, ps, ss),
-    S07: and(up, build, pb, ss),
-    S08: and(down, build, ps, sb),
-    S09: and(long, build, pb, or(flat, down), ss),
-    S10: and(short, build, ps, or(flat, up), sb),
-    S11: and(
-      or(downBg, f.recentDown),
-      sb,
-      or(sellAbsorbed, f.sweepLow),
-      or(flush, short),
+    fall: atom(
+      "shortRise",
+      "全账户多头占比 24 小时减少 3 个百分点以上",
+      "accountChange24",
+      acc.change24,
+      "pp",
+      "24h",
+      "≤-3pp",
+      num(acc.change24, (v) => v <= -RULES.risePP),
+      FUTURES,
+      acc.at,
+      acc.availableAt,
     ),
-    S12: and(
-      or(upBg, f.recentUp),
-      ss,
-      or(buyAbsorbed, f.sweepHigh),
-      or(flush, long),
+    oiUp: atom(
+      "oiUp",
+      "未平仓合约数量 24 小时增加",
+      "oiChange24",
+      oi.change24,
+      "return",
+      "24h",
+      ">0",
+      num(oi.change24, (v) => v > 0),
+      FUTURES,
+      oi.at,
+      f.asOf,
+    ),
+    oiDown: atom(
+      "oiDown",
+      "未平仓合约数量 24 小时减少",
+      "oiChange24",
+      oi.change24,
+      "return",
+      "24h",
+      "<0",
+      num(oi.change24, (v) => v < 0),
+      FUTURES,
+      oi.at,
+      f.asOf,
+    ),
+    oiBuildRank: atom(
+      "oiBuildRank",
+      "OI 24 小时变化排在自身历史 70% 分位以上",
+      "oiRank",
+      oi.rank.value,
+      "rank",
+      "90天",
+      "≥70%",
+      num(oi.rank.value, (v) => v >= RULES.buildRank),
+      FUTURES,
+      oi.at,
+      f.asOf,
+    ),
+    oiReduceRank: atom(
+      "oiReduceRank",
+      "OI 24 小时变化排在自身历史 30% 分位以下",
+      "oiRank",
+      oi.rank.value,
+      "rank",
+      "90天",
+      "≤30%",
+      num(oi.rank.value, (v) => v <= RULES.reduceRank),
+      FUTURES,
+      oi.at,
+      f.asOf,
+    ),
+    oiFlushRank: atom(
+      "oiFlushRank",
+      "OI 24 小时变化排在自身历史 10% 分位以下",
+      "oiRank",
+      oi.rank.value,
+      "rank",
+      "90天",
+      "≤10%",
+      num(oi.rank.value, (v) => v <= RULES.flushRank),
+      FUTURES,
+      oi.at,
+      f.asOf,
+    ),
+    perpBuy: atom(
+      "perpBuy",
+      "合约主动买多于主动卖（4 小时）",
+      "perpImbalance",
+      perp,
+      "imbalance",
+      "4h",
+      ">0",
+      num(perp, (v) => v > 0),
+      FUTURES,
+      f.confirmedAt,
+      f.asOf,
+    ),
+    perpSell: atom(
+      "perpSell",
+      "合约主动卖多于主动买（4 小时）",
+      "perpImbalance",
+      perp,
+      "imbalance",
+      "4h",
+      "<0",
+      num(perp, (v) => v < 0),
+      FUTURES,
+      f.confirmedAt,
+      f.asOf,
+    ),
+    perpBuyRank: atom(
+      "perpBuyRank",
+      "合约主动成交不平衡排在自身历史 80% 分位以上",
+      "perpRank",
+      f.perpRank.value,
+      "rank",
+      "90天",
+      "≥80%",
+      num(f.perpRank.value, (v) => v >= RULES.buyRank),
+      FUTURES,
+      f.confirmedAt,
+      f.asOf,
+    ),
+    perpSellRank: atom(
+      "perpSellRank",
+      "合约主动成交不平衡排在自身历史 20% 分位以下",
+      "perpRank",
+      f.perpRank.value,
+      "rank",
+      "90天",
+      "≤20%",
+      num(f.perpRank.value, (v) => v <= RULES.sellRank),
+      FUTURES,
+      f.confirmedAt,
+      f.asOf,
+    ),
+    spotBuy: atom(
+      "spotBuy",
+      "现货主动买多于主动卖（4 小时）",
+      "spotImbalance",
+      spot,
+      "imbalance",
+      "4h",
+      ">0",
+      num(spot, (v) => v > 0),
+      SPOT,
+      f.confirmedAt,
+      f.asOf,
+    ),
+    spotSell: atom(
+      "spotSell",
+      "现货主动卖多于主动买（4 小时）",
+      "spotImbalance",
+      spot,
+      "imbalance",
+      "4h",
+      "<0",
+      num(spot, (v) => v < 0),
+      SPOT,
+      f.confirmedAt,
+      f.asOf,
+    ),
+    spotBuyRank: atom(
+      "spotBuyRank",
+      "现货主动成交不平衡排在自身历史 80% 分位以上",
+      "spotRank",
+      f.spotRank.value,
+      "rank",
+      "90天",
+      "≥80%",
+      num(f.spotRank.value, (v) => v >= RULES.buyRank),
+      SPOT,
+      f.confirmedAt,
+      f.asOf,
+    ),
+    spotSellRank: atom(
+      "spotSellRank",
+      "现货主动成交不平衡排在自身历史 20% 分位以下",
+      "spotRank",
+      f.spotRank.value,
+      "rank",
+      "90天",
+      "≤20%",
+      num(f.spotRank.value, (v) => v <= RULES.sellRank),
+      SPOT,
+      f.confirmedAt,
+      f.asOf,
+    ),
+    up4: atom(
+      "up4",
+      "4 小时价格上行",
+      "z4",
+      f.z4,
+      "z",
+      "4h",
+      "z4≥0.75",
+      f.local === "unknown" ? null : f.local === "up",
+      FUTURES,
+      f.confirmedAt,
+      f.asOf,
+    ),
+    down4: atom(
+      "down4",
+      "4 小时价格下行",
+      "z4",
+      f.z4,
+      "z",
+      "4h",
+      "z4≤-0.75",
+      f.local === "unknown" ? null : f.local === "down",
+      FUTURES,
+      f.confirmedAt,
+      f.asOf,
+    ),
+    flat4: atom(
+      "flat4",
+      "4 小时价格平稳",
+      "z4",
+      f.z4,
+      "z",
+      "4h",
+      "|z4|<0.75",
+      f.local === "unknown" ? null : f.local === "flat",
+      FUTURES,
+      f.confirmedAt,
+      f.asOf,
+    ),
+    upBg: atom(
+      "upBg",
+      "24 小时与 7 天价格背景上行",
+      "z24",
+      f.z24,
+      "z",
+      "24h",
+      "z24≥1 且 z168>0",
+      f.background === "unknown" ? null : f.background === "up",
+      FUTURES,
+      f.confirmedAt,
+      f.asOf,
+    ),
+    downBg: atom(
+      "downBg",
+      "24 小时与 7 天价格背景下行",
+      "z24",
+      f.z24,
+      "z",
+      "24h",
+      "z24≤-1 且 z168<0",
+      f.background === "unknown" ? null : f.background === "down",
+      FUTURES,
+      f.confirmedAt,
+      f.asOf,
+    ),
+    sweepLow: atom(
+      "sweepLow",
+      "跌破前 7 天低点后又收回来（独立扫低）",
+      "sweepLowLevel",
+      f.sweepLowLevel,
+      "price",
+      "7天",
+      "最低价<前7天低点 且 收盘≥前7天低点",
+      f.sweepLow,
+      FUTURES,
+      f.confirmedAt,
+      f.asOf,
+    ),
+    sweepHigh: atom(
+      "sweepHigh",
+      "突破前 7 天高点后又收回来（独立扫高）",
+      "sweepHighLevel",
+      f.sweepHighLevel,
+      "price",
+      "7天",
+      "最高价>前7天高点 且 收盘≤前7天高点",
+      f.sweepHigh,
+      FUTURES,
+      f.confirmedAt,
+      f.asOf,
+    ),
+    recentDown: atom(
+      "recentDown",
+      "最近 24 小时内出现过下行背景",
+      "recentDown",
+      null,
+      "flag",
+      "24h",
+      "过去 24 根内出现过",
+      f.recentDown,
+      FUTURES,
+      f.confirmedAt,
+      f.asOf,
+    ),
+    recentUp: atom(
+      "recentUp",
+      "最近 24 小时内出现过上行背景",
+      "recentUp",
+      null,
+      "flag",
+      "24h",
+      "过去 24 根内出现过",
+      f.recentUp,
+      FUTURES,
+      f.confirmedAt,
+      f.asOf,
     ),
   };
   return {
-    long,
-    short,
-    build,
-    reduce,
-    flush,
-    pb,
-    ps,
-    sb,
-    ss,
-    buyAbsorbed,
-    sellAbsorbed,
+    ...leaf,
+    build: group("build", "未平仓合约在积累", [leaf.oiUp, leaf.oiBuildRank]),
+    reduce: group("reduce", "未平仓合约在退出", [leaf.oiDown, leaf.oiReduceRank]),
+    flush: group("flush", "未平仓合约明显出清", [leaf.oiDown, leaf.oiFlushRank]),
+    pb: group("perpBuyStrong", "合约主动买盘强", [leaf.perpBuy, leaf.perpBuyRank]),
+    ps: group("perpSellStrong", "合约主动卖盘强", [leaf.perpSell, leaf.perpSellRank]),
+    sb: group("spotBuyStrong", "现货主动买盘强", [leaf.spotBuy, leaf.spotBuyRank]),
+    ss: group("spotSellStrong", "现货主动卖盘强", [leaf.spotSell, leaf.spotSellRank]),
+    buyAbsorbed: group("buyAbsorbed", "合约买盘强但价格仍下行（疑似被卖方吸收）", [
+      leaf.perpBuy,
+      leaf.perpBuyRank,
+      leaf.down4,
+    ]),
+    sellAbsorbed: group("sellAbsorbed", "合约卖盘强但价格仍上行（疑似被买方吸收）", [
+      leaf.perpSell,
+      leaf.perpSellRank,
+      leaf.up4,
+    ]),
+  };
+}
+type Atoms = ReturnType<typeof atomsOf>;
+
+function rulesOf(a: Atoms): Record<StateId, StateDetail> {
+  return {
+    S00: { groups: [] },
+    S01: { groups: [[a.downBg], [a.down4], [a.long], [a.rise], [a.build]] },
+    S02: { groups: [[a.upBg], [a.up4], [a.short], [a.fall], [a.build]] },
+    // flush is a stricter subset of reduce, so listing both keeps the wording without changing the test
+    S03: { groups: [[a.down4], [a.reduce, a.flush]] },
+    S04: { groups: [[a.up4], [a.reduce, a.flush]] },
+    S05: { groups: [[a.up4], [a.build], [a.pb], [a.sb]] },
+    S06: { groups: [[a.down4], [a.build], [a.ps], [a.ss]] },
+    S07: { groups: [[a.up4], [a.build], [a.pb], [a.ss]] },
+    S08: { groups: [[a.down4], [a.build], [a.ps], [a.sb]] },
+    S09: { groups: [[a.long], [a.build], [a.pb], [a.flat4, a.down4], [a.ss]] },
+    S10: { groups: [[a.short], [a.build], [a.ps], [a.flat4, a.up4], [a.sb]] },
+    S11: {
+      groups: [
+        [a.downBg, a.recentDown],
+        [a.sb],
+        [a.sellAbsorbed, a.sweepLow],
+        [a.flush, a.short],
+      ],
+    },
+    S12: {
+      groups: [
+        [a.upBg, a.recentUp],
+        [a.ss],
+        [a.buyAbsorbed, a.sweepHigh],
+        [a.flush, a.long],
+      ],
+    },
+  };
+}
+export const triOf = (d: StateDetail): Tri =>
+  d.groups.length ? and(...d.groups.map((g) => or(...g.map((x) => x.tri)))) : false;
+
+/** Every condition of every state, with the reading it was decided from. Pure. */
+export function details(f: Frame): Record<StateId, StateDetail> {
+  return rulesOf(atomsOf(f));
+}
+
+export function conditions(f: Frame) {
+  const a = atomsOf(f),
+    d = rulesOf(a);
+  const rules = Object.fromEntries(
+    STATE_IDS.map((id) => [id, triOf(d[id])]),
+  ) as Record<StateId, Tri>;
+  return {
+    long: a.long.tri,
+    short: a.short.tri,
+    build: a.build.tri,
+    reduce: a.reduce.tri,
+    flush: a.flush.tri,
+    pb: a.pb.tri,
+    ps: a.ps.tri,
+    sb: a.sb.tri,
+    ss: a.ss.tri,
+    buyAbsorbed: a.buyAbsorbed.tri,
+    sellAbsorbed: a.sellAbsorbed.tri,
     rules,
   };
 }
+
+/**
+ * Classification only. A candidate is never confirmed here: confirmation needs the transition layer in
+ * stateTimeline(), because it depends on the hours since the candidate appeared.
+ */
 export function classify(f: Frame): MarketState {
   const c = conditions(f);
-  const tags = (Object.keys(c.rules) as StateId[]).filter(
-    (id) => c.rules[id] === true,
-  );
-  const confirmedReversal =
-    (tags.includes("S11") && f.breakUp === true) ||
-    (tags.includes("S12") && f.breakDown === true);
+  const tags = STATE_IDS.filter((id) => c.rules[id] === true);
   let primary: MarketState["primary"] = "S00";
   const conflicts: string[] = [];
   const groups: StateId[][] = [
-    ...(confirmedReversal ? [["S11", "S12"] as StateId[]] : []),
     ["S01", "S02"],
     ["S09", "S10"],
     ["S03", "S04"],
@@ -122,13 +558,21 @@ export function classify(f: Frame): MarketState {
       break;
     }
   }
-  if (f.missing.length) primary = "unknown";
+  // unknown is scoped to the conditions: a state that needs a reading we do not have stays undecided,
+  // while a state whose own conditions are all decided is never downgraded by an unrelated gap.
+  if (primary === "S00") {
+    const undecided = STATE_IDS.filter(
+      (id) => id !== "S00" && c.rules[id] === null,
+    );
+    if (undecided.length) primary = "unknown";
+  }
   if ((c.pb && c.ss) || (c.ps && c.sb))
     conflicts.push("现货与合约主动成交方向分歧");
+  const pp = f.divergence.pp;
   return {
     primary,
     tags,
-    confirmedReversal,
+    confirmedReversal: false,
     accountCrowding:
       c.long === null
         ? "unknown"
@@ -137,6 +581,8 @@ export function classify(f: Frame): MarketState {
           : c.short
             ? "short"
             : "normal",
+    positioningDivergence:
+      pp == null ? "unknown" : pp > 0 ? "longAccountTilt" : pp < 0 ? "shortAccountTilt" : "none",
     oiCycle:
       c.build === null || c.reduce === null
         ? "unknown"
@@ -158,15 +604,17 @@ export function classify(f: Frame): MarketState {
     spotFlow:
       c.sb === null || c.ss === null
         ? "unknown"
-        : c.sb
-          ? "strongBuy"
-          : c.ss
-            ? "strongSell"
-            : "normal",
+        : (c.pb && c.ss) || (c.ps && c.sb)
+          ? "mixed"
+          : c.sb
+            ? "strongBuy"
+            : c.ss
+              ? "strongSell"
+              : "normal",
     conflicts,
     invalidation: [
       "账户拥挤、OI变化、独立价格背景或现货强弱不再满足时，重新评估。",
-      "反转候选若收盘跌破候选低点（上方候选则突破高点），或现货支持消失，即失效。",
+      "反转候选若收盘跌破候选低点（上方候选则突破高点），或现货强买不再满足，即失效。",
     ],
     nextObservations: [
       "观察 OI 是否继续增加或退出；不推断新增仓位方向。",
@@ -174,32 +622,40 @@ export function classify(f: Frame): MarketState {
     ],
   };
 }
-/** Pure transition layer shared by replay/research/live; candidates cannot be confirmed retroactively. */
+
+/**
+ * Pure transition layer shared by replay / research / live. A candidate cannot be confirmed retroactively.
+ * Confirmation (CONFIRM.version): two consecutive 1h closes beyond the previous 24h extreme, with spot
+ * order flow not reversed. Invalidation: a confirmed close below the candidate's sweep low (when there is
+ * one) or below the lowest confirmed close since the candidate appeared.
+ */
 export function stateTimeline(frames: Frame[]) {
-  let lower: { level: number; floor: number } | null = null,
-    upper: { level: number; ceiling: number } | null = null;
+  let lower: { floor: number } | null = null,
+    upper: { ceiling: number } | null = null;
   return frames.map((f) => {
     const s = classify(f),
       c = conditions(f);
-    if (lower && (f.price == null || f.price < lower.floor || c.sb !== true))
-      lower = null;
-    if (upper && (f.price == null || f.price > upper.ceiling || c.ss !== true))
-      upper = null;
-    if (s.tags.includes("S11") && f.price != null)
-      lower ??= { level: f.price, floor: f.price };
-    if (s.tags.includes("S12") && f.price != null)
-      upper ??= { level: f.price, ceiling: f.price };
-    if (lower && f.breakUp && c.sb) {
+    if (lower && (f.price == null || f.price < lower.floor)) lower = null;
+    if (upper && (f.price == null || f.price > upper.ceiling)) upper = null;
+    if (!lower && s.tags.includes("S11") && f.price != null)
+      lower = { floor: Math.min(f.price, f.sweepLowLevel ?? Infinity) };
+    if (!upper && s.tags.includes("S12") && f.price != null)
+      upper = { ceiling: Math.max(f.price, f.sweepHighLevel ?? -Infinity) };
+    const longTurn = lower != null && f.breakUp === true && c.ss === false,
+      shortTurn = upper != null && f.breakDown === true && c.sb === false;
+    if (longTurn) {
       s.confirmedReversal = true;
       if (!s.tags.includes("S11")) s.tags.push("S11");
-      if (!f.missing.length) s.primary = "S11";
     }
-    if (upper && f.breakDown && c.ss) {
+    if (shortTurn) {
       s.confirmedReversal = true;
       if (!s.tags.includes("S12")) s.tags.push("S12");
-      if (!f.missing.length)
-        s.primary = s.primary === "S11" ? "conflict" : "S12";
     }
+    if (longTurn && shortTurn) {
+      s.primary = "conflict";
+      s.conflicts.push("下方与上方反转候选同时确认");
+    } else if (longTurn) s.primary = "S11";
+    else if (shortTurn) s.primary = "S12";
     return s;
   });
 }

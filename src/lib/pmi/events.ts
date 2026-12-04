@@ -1,14 +1,20 @@
 import { getDb } from "../server/db.ts";
-import { dashboard } from "./page.ts";
+import { readState } from "./states.ts";
+import { evidence } from "./evidence.ts";
 import { RULES } from "./rules.ts";
-/** Writes only state transitions. INSERT OR IGNORE keeps prior evidence immutable. */
+/**
+ * Writes only state transitions. INSERT OR IGNORE keeps prior evidence immutable. Reads the stored hourly
+ * state; when the hourly job has not produced this hour yet it writes nothing rather than recomputing the
+ * whole window inside the 15-minute sync.
+ */
 export function recordLatestEvent(asOf: number) {
   const d = getDb(),
-    snapshot = dashboard(asOf);
+    stored = readState(asOf);
+  if (!stored) return false;
   const signature = JSON.stringify({
-    primary: snapshot.state.primary,
-    tags: snapshot.state.tags,
-    confirmed: snapshot.state.confirmedReversal,
+    primary: stored.state.primary,
+    tags: stored.state.tags,
+    confirmed: stored.state.confirmedReversal,
   });
   const old = d
     .prepare(
@@ -18,14 +24,14 @@ export function recordLatestEvent(asOf: number) {
   if (old && JSON.parse(old.data).signature === signature) return false;
   d.prepare("INSERT OR IGNORE INTO pmi_events VALUES (?,?,?,?)").run(
     RULES.version,
-    snapshot.features.asOf,
-    snapshot.inputHash,
+    stored.frame.asOf,
+    stored.inputHash,
     JSON.stringify({
       signature,
-      asOf: snapshot.features.asOf,
-      state: snapshot.state,
-      evidence: snapshot.evidence,
-      missing: snapshot.missing,
+      asOf: stored.frame.asOf,
+      state: stored.state,
+      evidence: evidence(stored.frame, stored.state),
+      missing: stored.frame.missing,
     }),
   );
   return true;

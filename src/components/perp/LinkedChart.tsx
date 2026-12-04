@@ -68,6 +68,8 @@ export function LinkedChart({ points }: { points: SeriesPoint[] }) {
           : { time: p.t as UTCTimestamp },
       ),
     );
+    // Pre-create pane slots: the library clamps a missing pane index to the next slot.
+    while (chart.panes().length < 5) chart.addPane(true);
     for (const [key, title, color, pane] of [
       ["all", "全账户多头", "#3987e5", 1],
       ["topAccount", "大户账户多头", "#b18bea", 1],
@@ -205,8 +207,12 @@ export function LinkedChart({ points }: { points: SeriesPoint[] }) {
           className="rounded-lg bg-panel-2 p-3 text-sm leading-7"
         >
           <p>
-            {new Date(at.t * 1000).toISOString().replace("T", " ").slice(0, 16)}{" "}
-            UTC · {LABELS[at.state]}
+            {new Date((at.t + 8 * 3600) * 1000)
+              .toISOString()
+              .replace("T", " ")
+              .slice(0, 16)}{" "}
+            北京（{new Date(at.t * 1000).toISOString().slice(11, 16)} UTC）·{" "}
+            {LABELS[at.state]}
           </p>
           <p>
             BTC 永续收盘 {show(at.price)} USDT · OI {show(at.oi)} BTC

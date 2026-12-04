@@ -34,6 +34,11 @@
  *                                 latest close first, --verify replays from the oldest checkpoint and compares the
  *                                 stored events, --sync-trades downloads the aggTrades archive (footprint) first
  *   range-job                     internal: archive backfill / recheck and cleanup; the scheduler runs it as a child
+ *   pmi [--sync] [--backfill] [--states] [--import-report FILE]
+ *                                 合约博弈（PMI，仅 BTCUSDT）：数据覆盖、同步失败、每小时状态与研究版本；
+ *                                 --sync 采一次实时数据，--backfill 补归档，--states 立刻算一次状态，
+ *                                 --import-report 把本地生成的研究报告写进数据库
+ *   pmi-job                      internal: compute and store the hourly states; the scheduler runs it as a child
  *   flows [--sync]                the ETF 买盘 page: the latest ETF flow and its ranks, the stablecoin supply line, today's
  *                                 premarket premium Z and the Z table; --sync downloads the stablecoin supply, the flows
  *                                 and the hourly premium history first
@@ -622,8 +627,66 @@ async function main() {
       console.log(`\n${p.facts.flowNoEdge}\n${p.facts.zFlow}\n${p.facts.zPrice}`);
       break;
     }
+    case "pmi": {
+      const { RULES } = await import("../src/lib/pmi/rules.ts");
+      const { dataHealth } = await import("../src/lib/pmi/adapters.ts");
+      const { stateFreshness, computeAndStoreStates } = await import("../src/lib/pmi/states.ts");
+      const { importReport } = await import("../src/lib/pmi/report.ts");
+      const bj = (t: number | null | undefined) => (t == null ? "—" : new Date((t + 8 * 3600) * 1000).toISOString().slice(0, 16).replace("T", " "));
+      if (rest.includes("--sync")) {
+        const { syncLive } = await import("../src/lib/pmi/sync.ts");
+        const r = await syncLive();
+        if ("busy" in r) console.log("另一个同步正在运行，本次跳过");
+        else
+          for (const x of r.results)
+            console.log(`  ${x.endpoint}：${x.status}${x.rows != null ? ` ${x.rows} 行` : ""}${x.rejected ? `，丢弃 ${x.rejected} 行` : ""}${x.error ? `，出错：${x.error}` : ""}`);
+      }
+      if (rest.includes("--backfill")) {
+        const { backfillBatch } = await import("../src/lib/pmi/backfill.ts");
+        for (;;) {
+          const r = await backfillBatch(Math.floor(Date.now() / 1000), 60_000);
+          console.log(`归档回补：${r.files} 个文件，${r.rows} 行`);
+          if (!r.files) break;
+        }
+      }
+      if (rest.includes("--states")) {
+        const r = computeAndStoreStates();
+        console.log(`状态计算：到 ${bj(r.point)}，共 ${r.frames} 个时点，写入 ${r.written} 行（保留 ${r.stored} 行）`);
+      }
+      const file = opt("import-report");
+      if (file) {
+        const r = importReport(file);
+        console.log(`研究报告已导入：${r.id}，${r.rows} 行，结论「${r.verdict}」${r.dataVersion ? `，数据版本 ${r.dataVersion}` : ""}${r.coverageEnd ? `，覆盖到 ${r.coverageEnd}` : ""}`);
+        if (r.id !== RULES.researchVersion)
+          console.log(`! 页面读取的报告版本是 ${RULES.researchVersion}，导入的版本不同，页面不会显示它`);
+      }
+      const h = dataHealth();
+      console.log(`\nPMI（合约博弈）BTCUSDT：规则 ${RULES.version}，研究 ${RULES.researchVersion}`);
+      console.log(`采集：实时${process.env.PMI_ENABLED === "1" ? "已开启" : "未开启（PMI_ENABLED≠1）"}，归档回补${process.env.PMI_ARCHIVE_ENABLED === "1" ? "已开启" : "未开启"}`);
+      console.log("指标                 来源      条数       最早              最新");
+      for (const m of h.metrics)
+        console.log(`  ${m.metric.padEnd(20)} ${(m.origin === "archive" ? "归档" : "实时").padEnd(8)} ${String(m.n).padStart(9)}  ${bj(m.first)}  ${bj(m.last)}`);
+      for (const b of h.bars)
+        console.log(`  ${(b.source === "binance-spot" ? "现货小时K线" : "永续小时K线").padEnd(20)} ${"—".padEnd(8)} ${String(b.n).padStart(9)}  ${bj(b.first)}  ${bj(b.last)}`);
+      console.log(`  ${"已结算资金费率".padEnd(20)} ${"—".padEnd(8)} ${String(h.funding.n).padStart(9)}  ${bj(h.funding.first)}  ${bj(h.funding.last)}`);
+      const f = stateFreshness();
+      console.log(`\n每小时状态：${f.rows} 行，保留 ${f.keepDays} 天（引擎窗口 ${f.engineDays} 天）；最新时点 ${bj(f.latestAsOf)}，落后 ${f.behindHours ?? "—"} 小时`);
+      console.log(`最近一次计算 ${bj(f.jobAt)}${f.ageSec == null ? "" : `（${Math.round(f.ageSec / 60)} 分钟前）`}`);
+      if (h.failures.length) {
+        console.log("\n失败的同步项：");
+        for (const x of h.failures) console.log(`  ${x.key}：${x.status}，${bj(x.updated_at)}，${x.detail}`);
+      }
+      console.log(`修订记录 ${h.revisions} 条`);
+      break;
+    }
+    case "pmi-job": {
+      const { computeAndStoreStates } = await import("../src/lib/pmi/states.ts");
+      const r = computeAndStoreStates();
+      console.log(`PMI 状态计算完成：${r.frames} 个时点，写入 ${r.written} 行，保留 ${r.stored} 行`);
+      break;
+    }
     default:
-      console.log("用法：cli.ts migrate | admin [--user 名称] [--password 密码] | backup | restore 文件 | info | history [--sync] | research [--kind …] | compare --set … | plan [--coin BTC] [--at 时间] | watch [--coin BTC] [--at 时间] | spot [--sync] | flows [--sync]");
+      console.log("用法：cli.ts migrate | admin [--user 名称] [--password 密码] | backup | restore 文件 | info | history [--sync] | research [--kind …] | compare --set … | plan [--coin BTC] [--at 时间] | watch [--coin BTC] [--at 时间] | spot [--sync] | flows [--sync] | pmi [--sync] [--backfill] [--states] [--import-report 文件]");
       process.exitCode = cmd ? 1 : 0;
   }
 }

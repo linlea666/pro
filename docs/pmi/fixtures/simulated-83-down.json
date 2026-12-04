@@ -1,0 +1,606 @@
+{
+  "simulation": true,
+  "outcomes": null,
+  "version": "pmi-btc-1.0.0",
+  "source": "binance-futures",
+  "symbol": "BTCUSDT",
+  "asOf": 1787141700,
+  "confirmedAt": 1787140800,
+  "status": "ok",
+  "state": {
+    "primary": "S01",
+    "tags": [
+      "S01"
+    ],
+    "confirmedReversal": false,
+    "accountCrowding": "long",
+    "positioningDivergence": "longAccountTilt",
+    "oiCycle": "build",
+    "priceResponse": "buyAbsorbed",
+    "spotFlow": "strongBuy",
+    "conflicts": [],
+    "invalidation": [
+      "账户拥挤、OI变化、独立价格背景或现货强弱不再满足时，重新评估。",
+      "反转候选若收盘跌破候选低点（上方候选则突破高点），或现货强买不再满足，即失效。"
+    ],
+    "nextObservations": [
+      "观察 OI 是否继续增加或退出；不推断新增仓位方向。",
+      "观察现货主动成交和两根小时收盘是否维持此前24小时突破。"
+    ]
+  },
+  "features": {
+    "asOf": 1787141700,
+    "confirmedAt": 1787140800,
+    "price": 64479,
+    "background": "down",
+    "local": "down",
+    "sigma": 0.0018578040552595114,
+    "z4": -2,
+    "z24": -2,
+    "z168": -2,
+    "accounts": {
+      "all": {
+        "share": {
+          "long": 0.8299319727891157,
+          "short": 0.17006802721088435,
+          "ratio": 4.88
+        },
+        "change24": 4,
+        "change168": -0.7608430003712807,
+        "rank": {
+          "value": 0.98,
+          "n": 8760,
+          "spanHours": 8760,
+          "coverage": 1,
+          "median": 0.6224053588955203
+        },
+        "at": 1787140800,
+        "availableAt": 1787141700,
+        "origin": "archive"
+      },
+      "topAccount": {
+        "share": {
+          "long": 0.628939301434524,
+          "short": 0.37106069856547597,
+          "ratio": 1.69497687
+        },
+        "change24": 0.8607063136417903,
+        "change168": -0.1637716169925585,
+        "rank": {
+          "value": 0.43995433789954336,
+          "n": 8760,
+          "spanHours": 8760,
+          "coverage": 1,
+          "median": 0.642800723865294
+        },
+        "at": 1787140800,
+        "availableAt": 1787141700,
+        "origin": "archive"
+      },
+      "topPosition": {
+        "share": {
+          "long": 0.5976989991958004,
+          "short": 0.4023010008041997,
+          "ratio": 1.485701
+        },
+        "change24": -0.35088624328986073,
+        "change168": -1.9412883392324165,
+        "rank": {
+          "value": 0.4986301369863014,
+          "n": 8760,
+          "spanHours": 8760,
+          "coverage": 1,
+          "median": 0.5981086994816145
+        },
+        "at": 1787140800,
+        "availableAt": 1787141700,
+        "origin": "archive"
+      }
+    },
+    "divergence": {
+      "d1": -0.06651964201325622,
+      "d2": 0.13178237997726805,
+      "d": 0.06526273796401183,
+      "pp": 1.5587823628096409
+    },
+    "oi": {
+      "value": 104717.086,
+      "before24": 106021.668,
+      "change4": -0.0009157827183998712,
+      "change24": 0.1,
+      "change168": -0.02915369773865517,
+      "rank": {
+        "value": 0.8,
+        "n": 2160,
+        "spanHours": 2160,
+        "coverage": 1,
+        "median": -0.0026126215696004595
+      },
+      "at": 1787140800,
+      "origin": "archive"
+    },
+    "perpFlow": {
+      "buyShare": 0.8,
+      "imbalance": 0.6,
+      "delta": 60,
+      "volume": 100
+    },
+    "spotFlow": {
+      "buyShare": 0.8,
+      "imbalance": 0.6,
+      "delta": 60,
+      "volume": 100
+    },
+    "perpRank": {
+      "value": 0.9,
+      "n": 2160,
+      "spanHours": 2160,
+      "coverage": 1,
+      "median": -0.002006119252489394
+    },
+    "spotRank": {
+      "value": 0.9,
+      "n": 2160,
+      "spanHours": 2160,
+      "coverage": 1,
+      "median": -0.008938513369562202
+    },
+    "funding": {
+      "t": 1787126400,
+      "rate": 0.00003815,
+      "intervalHours": 8,
+      "availableAt": 1787127300,
+      "availability": "estimated",
+      "rawRef": "7c108b3a02bd6dc7345ca7323e3a49664edcea0afdcf780ffb3b44762c45a964",
+      "f8": 0.00003815,
+      "cost": 0.3815,
+      "daily": 1.1445,
+      "rank": {
+        "value": 0.3851851851851852,
+        "n": 270,
+        "spanHours": 2160,
+        "coverage": 1,
+        "median": 0.000050485
+      }
+    },
+    "sweepLow": false,
+    "sweepHigh": false,
+    "sweepLowLevel": null,
+    "sweepHighLevel": null,
+    "breakUp": false,
+    "breakDown": false,
+    "recentDown": false,
+    "recentUp": true,
+    "crowdHours": 0,
+    "quadrant": "priceUpOiDown",
+    "missing": []
+  },
+  "evidence": [
+    {
+      "ruleId": "S01.downBg",
+      "state": "support",
+      "feature": "z24",
+      "value": -2,
+      "unit": "z",
+      "window": "24h",
+      "threshold": "z24≤-1 且 z168<0",
+      "source": "binance-futures",
+      "observedAt": 1787140800,
+      "availableAt": 1787141700,
+      "quality": "estimated-history-or-received",
+      "explanation": "24 小时与 7 天价格背景下行"
+    },
+    {
+      "ruleId": "S01.down4",
+      "state": "support",
+      "feature": "z4",
+      "value": -2,
+      "unit": "z",
+      "window": "4h",
+      "threshold": "z4≤-0.75",
+      "source": "binance-futures",
+      "observedAt": 1787140800,
+      "availableAt": 1787141700,
+      "quality": "estimated-history-or-received",
+      "explanation": "4 小时价格下行"
+    },
+    {
+      "ruleId": "S01.longCrowd",
+      "state": "support",
+      "feature": "allAccountRank",
+      "value": 0.98,
+      "unit": "rank",
+      "window": "365天",
+      "threshold": "≥95%",
+      "source": "binance-futures",
+      "observedAt": 1787140800,
+      "availableAt": 1787141700,
+      "quality": "estimated-history-or-received",
+      "explanation": "全账户多头占比排在自身历史 95% 分位以上"
+    },
+    {
+      "ruleId": "S01.longRise",
+      "state": "support",
+      "feature": "accountChange24",
+      "value": 4,
+      "unit": "pp",
+      "window": "24h",
+      "threshold": "≥+3pp",
+      "source": "binance-futures",
+      "observedAt": 1787140800,
+      "availableAt": 1787141700,
+      "quality": "estimated-history-or-received",
+      "explanation": "全账户多头占比 24 小时增加 3 个百分点以上"
+    },
+    {
+      "ruleId": "S01.build",
+      "state": "support",
+      "feature": "oiChange24",
+      "value": 0.1,
+      "unit": "return",
+      "window": "24h",
+      "threshold": ">0 且 ≥70%",
+      "source": "binance-futures",
+      "observedAt": 1787140800,
+      "availableAt": 1787141700,
+      "quality": "estimated-history-or-received",
+      "explanation": "未平仓合约在积累（未平仓合约数量 24 小时增加，且OI 24 小时变化排在自身历史 70% 分位以上）"
+    },
+    {
+      "ruleId": "S02.build",
+      "state": "against",
+      "feature": "oiChange24",
+      "value": 0.1,
+      "unit": "return",
+      "window": "24h",
+      "threshold": ">0 且 ≥70%",
+      "source": "binance-futures",
+      "observedAt": 1787140800,
+      "availableAt": 1787141700,
+      "quality": "estimated-history-or-received",
+      "explanation": "反向条件成立（逆势多头积累候选）：未平仓合约在积累（未平仓合约数量 24 小时增加，且OI 24 小时变化排在自身历史 70% 分位以上）"
+    },
+    {
+      "ruleId": "reading.allAccountShare",
+      "state": "neutral",
+      "feature": "allAccountShare",
+      "value": 0.8299319727891157,
+      "unit": "share",
+      "window": "当前",
+      "threshold": "历史分位≥95%才称高拥挤",
+      "source": "binance-futures",
+      "observedAt": 1787140800,
+      "availableAt": 1787141700,
+      "quality": "estimated-history-or-received",
+      "explanation": "账户数量占比，不是资金占比，也不是识别出的散户。"
+    },
+    {
+      "ruleId": "reading.accountChange24",
+      "state": "neutral",
+      "feature": "accountChange24",
+      "value": 4,
+      "unit": "pp",
+      "window": "24h",
+      "threshold": "±3个百分点",
+      "source": "binance-futures",
+      "observedAt": 1787140800,
+      "availableAt": 1787141700,
+      "quality": "estimated-history-or-received",
+      "explanation": "80%到83%是增加3个百分点。"
+    },
+    {
+      "ruleId": "reading.divergence",
+      "state": "neutral",
+      "feature": "divergence",
+      "value": 1.5587823628096409,
+      "unit": "pp",
+      "window": "当前",
+      "threshold": "全账户减大户持仓份额",
+      "source": "binance-futures",
+      "observedAt": 1787140800,
+      "availableAt": 1787141700,
+      "quality": "estimated-history-or-received",
+      "explanation": "人数与仓位口径不同，不能反推小账户资金。"
+    },
+    {
+      "ruleId": "reading.oiChange24",
+      "state": "neutral",
+      "feature": "oiChange24",
+      "value": 0.1,
+      "unit": "return",
+      "window": "24h",
+      "threshold": "正变化且历史分位≥70%为积累",
+      "source": "binance-futures",
+      "observedAt": 1787140800,
+      "availableAt": 1787141700,
+      "quality": "estimated-history-or-received",
+      "explanation": "未平仓数量增加不能识别哪方开仓，更不是杠杆倍数。"
+    },
+    {
+      "ruleId": "reading.z4",
+      "state": "neutral",
+      "feature": "z4",
+      "value": -2,
+      "unit": "z",
+      "window": "4h",
+      "threshold": "±0.75",
+      "source": "binance-futures",
+      "observedAt": 1787140800,
+      "availableAt": 1787141700,
+      "quality": "estimated-history-or-received",
+      "explanation": "价格相对自身稳健波动的变化，不是正态概率。"
+    },
+    {
+      "ruleId": "reading.perpImbalance",
+      "state": "neutral",
+      "feature": "perpImbalance",
+      "value": 0.6,
+      "unit": "imbalance",
+      "window": "4h",
+      "threshold": "强买/卖需自身历史80%/20%分位",
+      "source": "binance-futures",
+      "observedAt": 1787140800,
+      "availableAt": 1787141700,
+      "quality": "estimated-history-or-received",
+      "explanation": "主动成交方向，不是净资本流入。"
+    },
+    {
+      "ruleId": "reading.spotImbalance",
+      "state": "neutral",
+      "feature": "spotImbalance",
+      "value": 0.6,
+      "unit": "imbalance",
+      "window": "4h",
+      "threshold": "强买/卖需自身历史80%/20%分位",
+      "source": "binance-spot",
+      "observedAt": 1787140800,
+      "availableAt": 1787141700,
+      "quality": "estimated-history-or-received",
+      "explanation": "现货是否支持需与同一窗口合约价格一起观察。"
+    },
+    {
+      "ruleId": "reading.fundingF8",
+      "state": "neutral",
+      "feature": "fundingF8",
+      "value": 0.00003815,
+      "unit": "rate",
+      "window": "已结算",
+      "threshold": "正偏高需 f8>0 且分位≥90%",
+      "source": "binance-futures",
+      "observedAt": 1787140800,
+      "availableAt": 1787141700,
+      "quality": "estimated-history-or-received",
+      "explanation": "已结算费率按实际周期归一到 8 小时；不是当期预估。"
+    },
+    {
+      "ruleId": "reading.quadrant",
+      "state": "neutral",
+      "feature": "quadrant",
+      "value": null,
+      "unit": "label",
+      "window": "24h",
+      "threshold": "只描述组合，不推断开仓方向",
+      "source": "binance-futures",
+      "observedAt": 1787140800,
+      "availableAt": 1787141700,
+      "quality": "estimated-history-or-received",
+      "explanation": "价格上涨 + 未平仓减少：有合约在平掉，方向无法从这两个数判断"
+    }
+  ],
+  "reversal": {
+    "long": [
+      {
+        "id": "crowd",
+        "label": "账户拥挤变化",
+        "plain": "多空账户占比这 24 小时往哪边走",
+        "side": "notApplicable",
+        "detail": "24 小时 +1.3 个百分点"
+      },
+      {
+        "id": "oi",
+        "label": "OI 变化",
+        "plain": "未平仓合约是在增加还是在减少",
+        "side": "notApplicable",
+        "detail": "24 小时 -1.2%"
+      },
+      {
+        "id": "funding",
+        "label": "资金费率",
+        "plain": "最近一次已结算费率是多头付还是空头付",
+        "side": "notApplicable",
+        "detail": "0.0038%/8h（多头付空头）"
+      },
+      {
+        "id": "response",
+        "label": "价格响应",
+        "plain": "主动买卖增加时价格有没有跟着动",
+        "side": "support",
+        "detail": "z4 0.89，合约不平衡 -0.01"
+      },
+      {
+        "id": "spot",
+        "label": "现货承接",
+        "plain": "现货的主动买盘有没有跟上",
+        "side": "against",
+        "detail": "现货不平衡 -0.16"
+      },
+      {
+        "id": "breakout",
+        "label": "独立价格突破",
+        "plain": "有没有连续两根小时收盘越过此前 24 小时的极值",
+        "side": "notApplicable",
+        "detail": "还没有越过"
+      }
+    ],
+    "short": [
+      {
+        "id": "crowd",
+        "label": "账户拥挤变化",
+        "plain": "多空账户占比这 24 小时往哪边走",
+        "side": "notApplicable",
+        "detail": "24 小时 +1.3 个百分点"
+      },
+      {
+        "id": "oi",
+        "label": "OI 变化",
+        "plain": "未平仓合约是在增加还是在减少",
+        "side": "notApplicable",
+        "detail": "24 小时 -1.2%"
+      },
+      {
+        "id": "funding",
+        "label": "资金费率",
+        "plain": "最近一次已结算费率是多头付还是空头付",
+        "side": "notApplicable",
+        "detail": "0.0038%/8h（多头付空头）"
+      },
+      {
+        "id": "response",
+        "label": "价格响应",
+        "plain": "主动买卖增加时价格有没有跟着动",
+        "side": "against",
+        "detail": "z4 0.89，合约不平衡 -0.01"
+      },
+      {
+        "id": "spot",
+        "label": "现货承接",
+        "plain": "现货的主动买盘有没有跟上",
+        "side": "support",
+        "detail": "现货不平衡 -0.16"
+      },
+      {
+        "id": "breakout",
+        "label": "独立价格突破",
+        "plain": "有没有连续两根小时收盘越过此前 24 小时的极值",
+        "side": "notApplicable",
+        "detail": "还没有越过"
+      }
+    ]
+  },
+  "conflicts": [],
+  "missing": [],
+  "dataHealth": {
+    "scope": "BTCUSDT / 本地数据库，非生产审计",
+    "metrics": [
+      {
+        "metric": "allRatio",
+        "origin": "archive",
+        "first": 1609459200,
+        "last": 1796341500,
+        "n": 205523
+      },
+      {
+        "metric": "oi",
+        "origin": "archive",
+        "first": 1609459200,
+        "last": 1796341500,
+        "n": 207296
+      },
+      {
+        "metric": "oiUsd",
+        "origin": "archive",
+        "first": 1609459200,
+        "last": 1796341500,
+        "n": 207287
+      },
+      {
+        "metric": "takerRatio",
+        "origin": "archive",
+        "first": 1609459200,
+        "last": 1796341500,
+        "n": 195031
+      },
+      {
+        "metric": "topAccountRatio",
+        "origin": "archive",
+        "first": 1609459200,
+        "last": 1796341500,
+        "n": 176713
+      },
+      {
+        "metric": "topPositionRatio",
+        "origin": "archive",
+        "first": 1609459200,
+        "last": 1796341500,
+        "n": 176726
+      }
+    ],
+    "bars": [
+      {
+        "source": "binance-futures",
+        "first": 1609459200,
+        "last": 1796338800,
+        "n": 51912
+      },
+      {
+        "source": "binance-spot",
+        "first": 1609459200,
+        "last": 1796338800,
+        "n": 51898
+      }
+    ],
+    "funding": {
+      "first": 1609459200,
+      "last": 1796054400,
+      "n": 6480
+    },
+    "failures": [],
+    "revisions": 0
+  },
+  "background": {
+    "premium": null,
+    "etf": null,
+    "liquidations": null
+  },
+  "priceContexts": [
+    {
+      "periodHours": 4,
+      "confirmedAt": 1787140800,
+      "background": "range",
+      "z24": 0.3131049588641435,
+      "z168": 0.2103487726522881,
+      "sigma": 0.003097585749795756,
+      "n": 180
+    },
+    {
+      "periodHours": 24,
+      "confirmedAt": 1787097600,
+      "background": "range",
+      "z24": 0.3091418045505382,
+      "z168": 0.6953956187123955,
+      "sigma": 0.009509143658806845,
+      "n": 30
+    }
+  ],
+  "researchStatus": {
+    "version": "pmi-study-1.1.0",
+    "verdict": "模拟界面样本，无统计意义",
+    "forwardValidated": false
+  },
+  "inputHash": "f66019a51a5cebe28557fba0a96843b4c453500bf00af84f4eb13ed848d4a506",
+  "engine": {
+    "from": "computed",
+    "computedAt": null,
+    "freshness": {
+      "version": "pmi-btc-1.0.0",
+      "rows": 0,
+      "latestAsOf": null,
+      "latestComputedAt": null,
+      "jobAt": null,
+      "ageSec": null,
+      "behindHours": null,
+      "dataRevision": null,
+      "currentRevision": "3",
+      "keepDays": 95,
+      "engineDays": 460
+    }
+  },
+  "realtime": {
+    "price": null,
+    "change24": null,
+    "at": null,
+    "source": "binance-futures",
+    "reason": "即时价格未接入；下方为最后已确认收盘价"
+  },
+  "availability": "模拟数据，仅用于验证83%多头在不同市场背景下的显示；非真实行情"
+}

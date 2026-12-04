@@ -13,11 +13,15 @@ import {
   splitAt,
   comparePairs,
   bhAdjust,
+  STUDY_END,
+  PRIMARY,
+  PRIMARY_HORIZON,
 } from "../../src/lib/pmi/research.ts";
 import type { Trade } from "../../src/lib/pmi/research.ts";
+import { median } from "../../src/lib/pmi/math.ts";
 import { RULES } from "../../src/lib/pmi/rules.ts";
 const started = Date.now(),
-  end = Date.parse("2026-12-03T00:00:00Z") / 1000,
+  end = STUDY_END,
   from = Date.parse("2021-01-01T00:00:00Z") / 1000;
 const raw = readRaw(from, end, true),
   bars = new Map(raw.perp.map((b) => [b.t, b]));
@@ -34,6 +38,10 @@ const states = stateTimeline(frames);
 console.log({ frames: frames.length, elapsedMs: Date.now() - started });
 const experiments = trials(frames, states),
   costs = [0.0006, 0.0015, 0.003];
+const monthOf = (t: number) => {
+  const d = new Date(t * 1000);
+  return d.getUTCFullYear() * 12 + d.getUTCMonth();
+};
 type Row = {
   family: string;
   id: string;
@@ -41,9 +49,11 @@ type Row = {
   direction: number;
   horizon: number;
   split: string;
+  primary: boolean;
   stats: ReturnType<typeof summarize>;
   controls: Record<string, ReturnType<typeof comparePairs>>;
   q: number | null;
+  qPrimary: number | null;
   verdict: string;
   costSensitivity: { cost: number; mean: number | null }[];
 };
@@ -79,7 +89,7 @@ for (const experiment of experiments) {
         "funding-only",
         "ratio-only",
       ]) {
-        const pairs: { signal: Trade; control: Trade }[] = [],
+        const pairs: { signal: Trade; control: Trade; cluster?: number }[] = [],
           used: { entry: number; exit: number }[] = [...signal];
         for (const i of indices) {
           const a = trade(i, horizon, experiment.direction);
@@ -145,7 +155,7 @@ for (const experiment of experiments) {
               used.some((u) => b.entry < u.exit && b.exit > u.entry)
             )
               continue;
-            pairs.push({ signal: a, control: b });
+            pairs.push({ signal: a, control: b, cluster: monthOf(f.asOf) });
             used.push(b);
             break;
           }
@@ -162,8 +172,16 @@ for (const experiment of experiments) {
         split,
         stats,
         controls,
+        primary:
+          PRIMARY[experiment.family] === experiment.id &&
+          horizon === PRIMARY_HORIZON,
         q: null,
-        verdict: stats.netN < 30 ? "样本不足" : "待验证；未达到全部晋级要求",
+        qPrimary: null,
+        // the same wording the acceptance audit uses, so the table and the gates can never disagree
+        verdict:
+          stats.netN < 30
+            ? "样本不足"
+            : "无可证明优势（未通过全部预注册门槛）",
         costSensitivity: costs.map((cost) => ({
           cost,
           mean: stats.mean == null ? null : stats.mean + RULES.cost - cost,
@@ -184,6 +202,65 @@ for (const family of new Set(rows.map((r) => r.family))) {
     if (t.key === "matched") t.r.q = q[i];
   });
 }
+// The pre-registered primary family gets its own correction. A smaller family never relaxes the gate:
+// promotion requires q < 0.05 in both families.
+const primaryRows = rows.filter(
+  (r) => r.primary && r.split === "retrospective",
+);
+const primaryQ = bhAdjust(primaryRows.map((r) => r.controls.matched.p));
+primaryRows.forEach((r, i) => (r.qPrimary = primaryQ[i]));
+
+// R2: how often each state occurs, so "the market is in S03" can be read against its base rate.
+const baseRatesFor = (fromT: number) => {
+  const ids = [
+    "S00",
+    ...Array.from({ length: 12 }, (_, i) => "S" + String(i + 1).padStart(2, "0")),
+    "unknown",
+    "conflict",
+  ];
+  const window = frames
+    .map((f, i) => ({ f, i }))
+    .filter((x) => x.f.asOf >= fromT);
+  const out: Record<
+    string,
+    {
+      hours: number;
+      share: number;
+      runs: number;
+      independentEvents24h: number;
+      medianRunHours: number | null;
+    }
+  > = {};
+  for (const id of ids) {
+    const runs: number[] = [];
+    let n = 0;
+    for (const x of window) {
+      if (states[x.i].primary === id) n++;
+      else if (n) {
+        runs.push(n);
+        n = 0;
+      }
+    }
+    if (n) runs.push(n);
+    const hours = runs.reduce((s, v) => s + v, 0);
+    out[id] = {
+      hours,
+      share: window.length ? hours / window.length : 0,
+      runs: runs.length,
+      independentEvents24h: selectEvents(
+        frames,
+        (_, i) => frames[i].asOf >= fromT && states[i].primary === id,
+        24,
+      ).length,
+      medianRunHours: median(runs),
+    };
+  }
+  return out;
+};
+const baseRates = {
+  full: baseRatesFor(from),
+  last12Months: baseRatesFor(end - 365 * 86400),
+};
 // Strict forward requirement remains unmet, even where retrospective statistics look favorable.
 const snapshots = ["2026-08-19", "2026-09-23", "2026-11-01", "2026-12-02"].map(
   (day) => {
@@ -315,13 +392,14 @@ const counterexamples = selectEvents(
 });
 const automaticCases = {
   selection: "固定规则首次事件，按时间排序取前5；不筛选盈利大小",
-  rising: frames
-    .flatMap((f, i) =>
-      f.background === "up" && states[i].primary === "S05"
-        ? [{ asOf: f.asOf, price: f.price, state: states[i] }]
-        : [],
-    )
-    .slice(0, 5),
+  // independent events, never five consecutive hours of one move
+  rising: selectEvents(
+    frames,
+    (f, i) => f.background === "up" && states[i].primary === "S05",
+    24,
+  )
+    .slice(0, 5)
+    .map((i) => ({ asOf: frames[i].asOf, price: frames[i].price, state: states[i] })),
   highLongCounterexamples: counterexamples,
   failedCandidates: selectEvents(
     frames,
@@ -343,6 +421,8 @@ const report = {
   version: RULES.researchVersion,
   algorithmVersion: RULES.version,
   generatedAt: new Date().toISOString(),
+  createdAt: Math.floor(Date.now() / 1000),
+  coverageEnd: new Date(end * 1000).toISOString(),
   codeCommit: execFileSync("git", ["rev-parse", "HEAD"], {
     encoding: "utf8",
   }).trim(),
@@ -353,6 +433,19 @@ const report = {
   registration: "docs/pmi/RESEARCH_REGISTRATION.md",
   parameters: RULES,
   scope: "BTC only; retrospective estimated-availability research",
+  primaryHypotheses: {
+    horizon: PRIMARY_HORIZON,
+    variants: PRIMARY,
+    declaredAfter:
+      "主假设族是在看过 pmi-study-1.0.1 结果之后定义的，按规格原文的默认措辞选取，不是按结果挑选；1.1.0 只延长数据，不改阈值，不构成前瞻验证",
+  },
+  bhFamily: {
+    all: "每个族内：全部变体 × 4 个期限 × 3 个切分 × 5 类对照的 p 值一起做 BH 校正",
+    primary:
+      "10 个预注册主假设（每族 1 个变体、24h、最终回顾期）的 matched 对照 p 值单独做 BH 校正",
+    gate: "晋级要求两族 q 都 < 0.05；主假设族更小并不放宽门槛",
+  },
+  baseRates,
   rows,
   cases,
   automaticCases,

@@ -364,6 +364,23 @@ const MIGRATIONS: string[] = [
   );
   CREATE TABLE pmi_locks (name TEXT PRIMARY KEY, owner TEXT NOT NULL, expires_at INTEGER NOT NULL);
   `,
+  // 16: hourly confirmed PMI states. The engine reads 460 days of raw rows, which a 1.6 GB production box
+  // cannot afford inside a request, so a child process writes one row per closed hour and the page, the
+  // event log and the series all read this table. An older release rolled back onto this database ignores it.
+  `
+  CREATE TABLE pmi_states (
+    version TEXT NOT NULL,
+    as_of INTEGER NOT NULL,
+    confirmed_at INTEGER,
+    primary_state TEXT NOT NULL,
+    input_hash TEXT NOT NULL,
+    data_revision TEXT NOT NULL,
+    computed_at INTEGER NOT NULL,
+    frame TEXT NOT NULL,
+    state TEXT NOT NULL,
+    PRIMARY KEY (version, as_of)
+  ) WITHOUT ROWID;
+  `,
 ];
 
 let db: Database.Database | null = null;

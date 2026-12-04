@@ -1,11 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { getDb } from "../server/db.ts";
 import { logger } from "../server/log.ts";
+import { raiseAlert } from "../server/alert.ts";
 import { storeMetrics, storeBars, storeFunding, syncState } from "./store.ts";
 import { finite, seconds } from "../data/pmi-metrics.ts";
 import { shares } from "./math.ts";
-import type { Observation, Metric, Bar } from "./types.ts";
+import type { Observation, Metric, Bar, Funding } from "./types.ts";
 const host = "https://fapi.binance.com";
+/** Gap look-back for the REST endpoints. They only keep about 30 days; this stays far inside that. */
+const GAP_HOURS = 48;
+const GAP_LIMIT = 500;
+
 export function acquireLease(owner: string, now: number) {
   return (
     getDb()
@@ -15,6 +20,75 @@ export function acquireLease(owner: string, now: number) {
       .run(owner, now + 180, now).changes === 1
   );
 }
+
+/** 15-minute slots in [from,to] that no row of this metric covers, whatever its origin. */
+export function missingSlots(metric: Metric, from: number, to: number) {
+  const have = new Set(
+    (
+      getDb()
+        .prepare(
+          "SELECT observed_at t FROM pmi_metrics WHERE source='binance-futures' AND symbol='BTCUSDT' AND metric=? AND observed_at>=? AND observed_at<=?",
+        )
+        .all(metric, from, to) as { t: number }[]
+    ).map((r) => r.t),
+  );
+  const out: number[] = [];
+  for (let t = Math.ceil(from / 900) * 900; t <= to; t += 900)
+    if (!have.has(t)) out.push(t);
+  return out;
+}
+
+type Fetched = { rows: Observation[]; rejected: number };
+
+async function fetchMetric(
+  get: (path: string) => Promise<unknown>,
+  endpoint: string,
+  metric: Metric,
+  query: string,
+  received: number,
+): Promise<Fetched> {
+  const rows = (await get(
+    `${host}/futures/data/${endpoint}?symbol=BTCUSDT&period=15m&${query}`,
+  )) as Record<string, unknown>[];
+  if (!Array.isArray(rows)) throw new Error("not array");
+  const out: Observation[] = [];
+  let rejected = 0;
+  for (const r of rows) {
+    if (r.symbol !== "BTCUSDT") throw new Error("symbol mismatch");
+    const t = seconds(Number(r.timestamp)),
+      value = finite(metric === "oi" ? r.sumOpenInterest : r.longShortRatio);
+    const long = finite(r.longAccount),
+      short = finite(r.shortAccount);
+    if (
+      !Number.isFinite(t) ||
+      t > received ||
+      value == null ||
+      value <= 0 ||
+      (metric !== "oi" && !shares(value, long, short))
+    ) {
+      // Exchange precision changes must be visible, never a silent hole
+      rejected++;
+      continue;
+    }
+    out.push({
+      source: "binance-futures",
+      symbol: "BTCUSDT",
+      metric,
+      period: 900,
+      t,
+      availableAt: received,
+      value,
+      long,
+      short,
+      origin: "rest",
+      availability: "received",
+      quality: "valid",
+      rawRef: endpoint,
+    });
+  }
+  return { rows: out, rejected };
+}
+
 export async function syncLive() {
   const owner = randomUUID(),
     now = Math.floor(Date.now() / 1000);
@@ -23,6 +97,7 @@ export async function syncLive() {
     endpoint: string;
     status: string;
     rows?: number;
+    rejected?: number;
     error?: string;
   }[] = [];
   const get = async (path: string) => {
@@ -33,11 +108,14 @@ export async function syncLive() {
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     return r.json();
   };
-  const task = async (endpoint: string, fn: () => Promise<number>) => {
+  const task = async (
+    endpoint: string,
+    fn: () => Promise<{ rows: number; rejected?: number }>,
+  ) => {
     try {
-      const rows = await fn();
-      results.push({ endpoint, status: "ok", rows });
-      syncState(`live:${endpoint}`, "ok", { rows });
+      const r = await fn();
+      results.push({ endpoint, status: "ok", ...r });
+      syncState(`live:${endpoint}`, "ok", r);
     } catch (e) {
       const error = (e as Error).message;
       results.push({ endpoint, status: "error", error });
@@ -53,45 +131,22 @@ export async function syncLive() {
       ["openInterestHist", "oi"],
     ] as const) {
       await task(endpoint, async () => {
-        const rows = (await get(
-          `${host}/futures/data/${endpoint}?symbol=BTCUSDT&period=15m&limit=8`,
-        )) as Record<string, unknown>[];
-        if (!Array.isArray(rows)) throw new Error("not array");
         const received = Math.floor(Date.now() / 1000);
-        const out: Observation[] = [];
-        for (const r of rows) {
-          if (r.symbol !== "BTCUSDT") throw new Error("symbol mismatch");
-          const t = seconds(Number(r.timestamp)),
-            value = finite(
-              metric === "oi" ? r.sumOpenInterest : r.longShortRatio,
-            );
-          const long = finite(r.longAccount),
-            short = finite(r.shortAccount);
-          if (
-            !Number.isFinite(t) ||
-            t > received ||
-            value == null ||
-            value <= 0 ||
-            (metric !== "oi" && !shares(value, long, short))
-          )
-            continue;
-          out.push({
-            source: "binance-futures",
-            symbol: "BTCUSDT",
-            metric: metric as Metric,
-            period: 900,
-            t,
-            availableAt: received,
-            value,
-            long,
-            short,
-            origin: "rest",
-            availability: "received",
-            quality: "valid",
-            rawRef: endpoint,
-          });
-        }
-        return storeMetrics(out);
+        const gaps = missingSlots(metric, received - GAP_HOURS * 3600, received);
+        // The regular pull covers the newest 8 samples (2 hours). Anything wider is a hole left by a stop,
+        // and is asked for in one bounded request that fills the most recent part first.
+        const query =
+          gaps.length > 8
+            ? `limit=${GAP_LIMIT}&startTime=${Math.max(gaps[0], gaps.at(-1)! - (GAP_LIMIT - 1) * 900) * 1000}&endTime=${gaps.at(-1)! * 1000}`
+            : "limit=8";
+        const got = await fetchMetric(get, endpoint, metric, query, received);
+        const rows = storeMetrics(got.rows);
+        syncState(`live:gap:${endpoint}`, gaps.length > 8 ? "partial" : "ok", {
+          missing: gaps.length,
+          windowHours: GAP_HOURS,
+          backfilled: gaps.length > 8,
+        });
+        return { rows, rejected: got.rejected, gaps: gaps.length };
       });
     }
     for (const source of ["binance-futures", "binance-spot"] as const)
@@ -105,11 +160,13 @@ export async function syncLive() {
         )) as unknown[][];
         if (!Array.isArray(rows)) throw new Error("not array");
         const received = Math.floor(Date.now() / 1000);
+        let rejected = 0;
         const out: Bar[] = rows.flatMap((r) => {
           const t = seconds(Number(r[0])),
             [o, h, l, c, v] = r.slice(1, 6).map(Number),
             tbv = finite(r[9]);
-          return t + 3600 > received ||
+          if (
+            t + 3600 > received ||
             ![t, o, h, l, c, v].every(Number.isFinite) ||
             l <= 0 ||
             h < Math.max(o, c) ||
@@ -118,54 +175,85 @@ export async function syncLive() {
             tbv == null ||
             tbv < 0 ||
             tbv > v
-            ? []
-            : [
-                {
-                  source,
-                  t,
-                  o,
-                  h,
-                  l,
-                  c,
-                  v,
-                  tbv,
-                  availableAt: received,
-                  availability: "received" as const,
-                  rawRef: "rest:klines",
-                },
-              ];
+          ) {
+            rejected++;
+            return [];
+          }
+          return [
+            {
+              source,
+              t,
+              o,
+              h,
+              l,
+              c,
+              v,
+              tbv,
+              availableAt: received,
+              availability: "received" as const,
+              rawRef: "rest:klines",
+            },
+          ];
         });
-        return storeBars(out);
+        return { rows: storeBars(out), rejected };
       });
     await task("fundingRate", async () => {
       const rows = (await get(
         `${host}/fapi/v1/fundingRate?symbol=BTCUSDT&limit=12`,
       )) as { symbol: string; fundingTime: number; fundingRate: string }[];
+      if (!Array.isArray(rows)) throw new Error("not array");
       const received = Math.floor(Date.now() / 1000);
-      return storeFunding(
-        rows
-          .filter(
-            (r) =>
-              r.symbol === "BTCUSDT" &&
-              seconds(r.fundingTime) <= received &&
-              finite(r.fundingRate) != null,
-          )
-          .map((r) => ({
-            t: seconds(r.fundingTime),
-            rate: Number(r.fundingRate),
-            intervalHours: null,
-            availableAt: received,
-            availability: "received" as const,
-            rawRef: "rest:fundingRate; historical interval unknown",
-          })),
-      );
+      const settlements = rows
+        .filter(
+          (r) =>
+            r.symbol === "BTCUSDT" &&
+            seconds(r.fundingTime) <= received &&
+            finite(r.fundingRate) != null,
+        )
+        .map((r) => ({ t: seconds(r.fundingTime), rate: Number(r.fundingRate) }))
+        .sort((a, b) => a.t - b.t);
+      let rejected = rows.length - settlements.length;
+      const out: Funding[] = settlements.map((s, i) => {
+        // A settlement covers the period since the previous one. Without a neighbour there is no evidence,
+        // so the interval stays null instead of being guessed.
+        const gap = i > 0 ? (s.t - settlements[i - 1].t) / 3600 : null;
+        const intervalHours =
+          gap != null && Number.isInteger(gap) && gap >= 1 && gap <= 24
+            ? gap
+            : null;
+        return {
+          t: s.t,
+          rate: s.rate,
+          intervalHours,
+          availableAt: received,
+          availability: "received" as const,
+          rawRef:
+            intervalHours == null
+              ? "rest:fundingRate; interval unknown"
+              : `rest:fundingRate; interval derived from previous settlement (${intervalHours}h)`,
+        };
+      });
+      return { rows: storeFunding(out), rejected };
     });
     if (process.env.PMI_ARCHIVE_ENABLED === "1") {
       const { backfillBatch } = await import("./backfill.ts");
       await backfillBatch();
     }
-    const { recordLatestEvent } = await import("./events.ts");
-    recordLatestEvent(Math.floor(Date.now() / 1000));
+    const failed = results.filter((r) => r.status === "error");
+    if (failed.length)
+      raiseAlert(
+        "datasource",
+        "PMI 公开数据同步失败",
+        Object.fromEntries(failed.map((r) => [r.endpoint, r.error ?? "未知"])),
+      );
+    const cursor = getDb()
+      .prepare("SELECT status,updated_at,detail FROM pmi_sync_state WHERE key='archive:cursor'")
+      .get() as { status: string; updated_at: number; detail: string } | undefined;
+    if (process.env.PMI_ARCHIVE_ENABLED === "1" && cursor?.status === "error")
+      raiseAlert("gap", "PMI 归档回补停在某一天", {
+        停在: cursor.detail,
+        最后更新: new Date(cursor.updated_at * 1000).toISOString(),
+      });
     return { results };
   } finally {
     getDb()
@@ -175,7 +263,9 @@ export async function syncLive() {
 }
 const global = globalThis as typeof globalThis & {
   __pmiTimer?: NodeJS.Timeout;
+  __pmiStateTimer?: NodeJS.Timeout;
   __pmiBusy?: boolean;
+  __pmiStateBusy?: boolean;
 };
 export function startPmi() {
   if (process.env.PMI_ENABLED !== "1" || global.__pmiTimer) return;
@@ -185,6 +275,8 @@ export function startPmi() {
     try {
       const r = await syncLive();
       logger.info("datasource", "PMI BTC 公开原始数据采样", r);
+      const { recordLatestEvent } = await import("./events.ts");
+      recordLatestEvent(Math.floor(Date.now() / 1000));
     } catch (e) {
       logger.warn("datasource", "PMI 采样失败", {
         error: (e as Error).message,
@@ -193,7 +285,26 @@ export function startPmi() {
       global.__pmiBusy = false;
     }
   };
+  // The state engine runs in a child process with its own heap: it reads 460 days of raw rows, which the
+  // 1.6 GB production box cannot afford inside the web process.
+  const runStates = async () => {
+    if (global.__pmiStateBusy) return;
+    global.__pmiStateBusy = true;
+    try {
+      const { stateJobDue, runStateJob } = await import("./states.ts");
+      if (stateJobDue(Math.floor(Date.now() / 1000))) await runStateJob();
+    } catch (e) {
+      logger.warn("engine", "PMI 状态计算启动失败", {
+        error: (e as Error).message,
+      });
+    } finally {
+      global.__pmiStateBusy = false;
+    }
+  };
   void run();
+  void runStates();
   global.__pmiTimer = setInterval(run, 15 * 60_000);
   global.__pmiTimer.unref();
+  global.__pmiStateTimer = setInterval(runStates, 5 * 60_000);
+  global.__pmiStateTimer.unref();
 }

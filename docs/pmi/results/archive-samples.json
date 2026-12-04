@@ -1,0 +1,107 @@
+[
+  {
+    "requestedDay": "2021-01-01",
+    "path": "futures/um/daily/metrics/BTCUSDT/BTCUSDT-metrics-2021-01-01.zip",
+    "url": "https://data.binance.vision/data/futures/um/daily/metrics/BTCUSDT/BTCUSDT-metrics-2021-01-01.zip",
+    "status": "ok",
+    "sha256": "9c42e4fa6048b185439a3d744066fa1d2bf0637b3654da53bb8930d1a3da364a",
+    "bytes": 12278,
+    "lines": 577,
+    "header": "create_time,symbol,sum_open_interest,sum_open_interest_value,count_toptrader_long_short_ratio,sum_toptrader_long_short_ratio,count_long_short_ratio,sum_taker_long_short_vol_ratio",
+    "sample": [
+      "2021-01-01 00:00:00,BTCUSDT,34935.88100000,1011332738.14749436,1.59041180,1.22061180,1.60088917,0.44027971",
+      "2021-01-01 00:00:00,BTCUSDT,34935.88100000,1011332738.14749436,1.59041180,1.22061180,1.60088917,0.44027971"
+    ],
+    "received_at": "2026-12-04T09:41:27.549241+00:00"
+  },
+  {
+    "requestedDay": "2022-01-01",
+    "path": "futures/um/daily/metrics/BTCUSDT/BTCUSDT-metrics-2022-01-01.zip",
+    "url": "https://data.binance.vision/data/futures/um/daily/metrics/BTCUSDT/BTCUSDT-metrics-2022-01-01.zip",
+    "status": "ok",
+    "sha256": "1846df7dc4a6279afd20c010cb09ee271db8ffa9991c7acea7a73f0e00c0b2c5",
+    "bytes": 5642,
+    "lines": 289,
+    "header": "create_time,symbol,sum_open_interest,sum_open_interest_value,count_toptrader_long_short_ratio,sum_toptrader_long_short_ratio,count_long_short_ratio,sum_taker_long_short_vol_ratio",
+    "sample": [
+      "2022-01-01 00:00:00,BTCUSDT,74803.41000000,3456683790.32415250,\"\",\"\",\"\",\"\"",
+      "2022-01-01 00:05:00,BTCUSDT,74861.62400000,3468073411.65133700,\"\",\"\",\"\",\"\""
+    ],
+    "received_at": "2026-12-04T09:17:38.657920+00:00"
+  },
+  {
+    "requestedDay": "2024-01-01",
+    "path": "futures/um/daily/metrics/BTCUSDT/BTCUSDT-metrics-2024-01-01.zip",
+    "url": "https://data.binance.vision/data/futures/um/daily/metrics/BTCUSDT/BTCUSDT-metrics-2024-01-01.zip",
+    "status": "ok",
+    "sha256": "08bd122b32cf7aa8b35e985c069117c17dc2ea4a138a66e5fb9a1064b290d6c1",
+    "bytes": 11521,
+    "lines": 289,
+    "header": "create_time,symbol,sum_open_interest,sum_open_interest_value,count_toptrader_long_short_ratio,sum_toptrader_long_short_ratio,count_long_short_ratio,sum_taker_long_short_vol_ratio",
+    "sample": [
+      "2024-01-01 00:00:00,BTCUSDT,74006.26600000,3131493738.89740000,1.36820310,1.25366800,1.50710938,1.31174499",
+      "2024-01-01 00:05:00,BTCUSDT,73839.81100000,3133154733.16132700,1.36197224,1.26060333,1.50756624,2.83721422"
+    ],
+    "received_at": "2026-12-04T08:42:59.074766+00:00"
+  },
+  {
+    "requestedDay": "2026-08-19",
+    "path": "futures/um/daily/metrics/BTCUSDT/BTCUSDT-metrics-2026-08-19.zip",
+    "url": "https://data.binance.vision/data/futures/um/daily/metrics/BTCUSDT/BTCUSDT-metrics-2026-08-19.zip",
+    "status": "ok",
+    "sha256": "3a03b1080aa08c3bdb122a1b5d46acdbb5409857977722f3caa040e62da97ad1",
+    "bytes": 11774,
+    "lines": 289,
+    "header": "create_time,symbol,sum_open_interest,sum_open_interest_value,count_toptrader_long_short_ratio,sum_toptrader_long_short_ratio,count_long_short_ratio,sum_taker_long_short_vol_ratio",
+    "sample": [
+      "2026-08-19 00:30:00,BTCUSDT,106356.4760000000000000,6871979076.8452000000000000,1.48582888,1.43294400,1.38009832,1.31019100",
+      "2026-08-19 05:30:00,BTCUSDT,105384.9250000000000000,6777766253.2343820000000000,1.61141039,1.45526300,1.50786267,1.23071800"
+    ],
+    "received_at": "2026-12-04T07:46:54.316213+00:00"
+  },
+  {
+    "requestedDay": "2026-09-23",
+    "path": "futures/um/daily/metrics/BTCUSDT/BTCUSDT-metrics-2026-09-23.zip",
+    "url": "https://data.binance.vision/data/futures/um/daily/metrics/BTCUSDT/BTCUSDT-metrics-2026-09-23.zip",
+    "status": "ok",
+    "sha256": "fb87e732ef8d8081af64a2f99feef6b58510e894188392bdc3c852b4241ef781",
+    "bytes": 11694,
+    "lines": 289,
+    "header": "create_time,symbol,sum_open_interest,sum_open_interest_value,count_toptrader_long_short_ratio,sum_toptrader_long_short_ratio,count_long_short_ratio,sum_taker_long_short_vol_ratio",
+    "sample": [
+      "2026-09-23 00:55:00,BTCUSDT,106861.9870000000000000,9235354874.8984000000000000,1.03016261,2.09184200,0.90052030,0.89965700",
+      "2026-09-23 01:00:00,BTCUSDT,106984.8760000000000000,9258556756.9408000000000000,1.02928990,2.09289100,0.90034729,1.72528400"
+    ],
+    "received_at": "2026-12-04T07:46:00.467524+00:00"
+  },
+  {
+    "requestedDay": "2026-11-01",
+    "path": "futures/um/daily/metrics/BTCUSDT/BTCUSDT-metrics-2026-11-01.zip",
+    "url": "https://data.binance.vision/data/futures/um/daily/metrics/BTCUSDT/BTCUSDT-metrics-2026-11-01.zip",
+    "status": "ok",
+    "sha256": "d093c27c80bc44881e248a57b36328b5190f052bbed85021727013059c9397dc",
+    "bytes": 11579,
+    "lines": 289,
+    "header": "create_time,symbol,sum_open_interest,sum_open_interest_value,count_toptrader_long_short_ratio,sum_toptrader_long_short_ratio,count_long_short_ratio,sum_taker_long_short_vol_ratio",
+    "sample": [
+      "2026-11-01 02:40:00,BTCUSDT,96704.5920000000000000,7512486559.0608000000000000,2.70094487,1.70173500,2.54790350,0.99557500",
+      "2026-11-01 02:20:00,BTCUSDT,96738.6370000000000000,7516108401.7150000000000000,2.71021819,1.70670200,2.55966048,0.60473400"
+    ],
+    "received_at": "2026-12-04T07:44:52.842368+00:00"
+  },
+  {
+    "requestedDay": "2026-12-02",
+    "path": "futures/um/daily/metrics/BTCUSDT/BTCUSDT-metrics-2026-12-02.zip",
+    "url": "https://data.binance.vision/data/futures/um/daily/metrics/BTCUSDT/BTCUSDT-metrics-2026-12-02.zip",
+    "status": "ok",
+    "sha256": "5dfc7b0c7946f0030c29c1ab43eb47cdbd452501298ee0e9936c5da7e6a256cb",
+    "bytes": 11730,
+    "lines": 289,
+    "header": "create_time,symbol,sum_open_interest,sum_open_interest_value,count_toptrader_long_short_ratio,sum_toptrader_long_short_ratio,count_long_short_ratio,sum_taker_long_short_vol_ratio",
+    "sample": [
+      "2026-12-02 00:00:00,BTCUSDT,102130.4050000000000000,6094417444.5245000000000000,2.98038126,2.29349200,2.50579132,0.92445400",
+      "2026-12-02 00:25:00,BTCUSDT,102235.4190000000000000,6107032753.9650000000000000,3.02838099,2.27093300,2.55455694,0.52053000"
+    ],
+    "received_at": "2026-12-04T07:43:13.021818+00:00"
+  }
+]

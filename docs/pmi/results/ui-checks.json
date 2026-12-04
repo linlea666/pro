@@ -1,0 +1,81 @@
+{
+  "measuredAt": "2026-12-04T19:31:35.734Z",
+  "base": "http://localhost:3102",
+  "timeoutMs": 300000,
+  "timings": {
+    "caseReplayMs": 7054,
+    "backToLatestMs": 1820,
+    "secondCaseReplayMs": 113,
+    "explicitOutcomeMs": 90,
+    "touchReplayMs": 5393
+  },
+  "checks": [
+    {
+      "replayRendered": "2026-08-19 20:15"
+    },
+    {
+      "width": 360,
+      "theme": "dark",
+      "viewport": 360,
+      "document": 360,
+      "overflow": false
+    },
+    {
+      "width": 360,
+      "theme": "light",
+      "viewport": 360,
+      "document": 360,
+      "overflow": false
+    },
+    {
+      "width": 390,
+      "theme": "dark",
+      "viewport": 390,
+      "document": 390,
+      "overflow": false
+    },
+    {
+      "width": 390,
+      "theme": "light",
+      "viewport": 390,
+      "document": 390,
+      "overflow": false
+    },
+    {
+      "width": 768,
+      "theme": "dark",
+      "viewport": 768,
+      "document": 768,
+      "overflow": false
+    },
+    {
+      "width": 768,
+      "theme": "light",
+      "viewport": 768,
+      "document": 768,
+      "overflow": false
+    },
+    {
+      "width": 1280,
+      "theme": "dark",
+      "viewport": 1280,
+      "document": 1280,
+      "overflow": false
+    },
+    {
+      "width": 1280,
+      "theme": "light",
+      "viewport": 1280,
+      "document": 1280,
+      "overflow": false
+    },
+    {
+      "keyboardSlider": "166"
+    },
+    {
+      "touchSlider": true
+    }
+  ],
+  "errors": [],
+  "failed": null
+}

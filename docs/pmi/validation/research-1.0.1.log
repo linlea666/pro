@@ -1,0 +1,74 @@
+{
+  loaded: { metrics: 191625, perp: 51888, spot: 51874, funding: 6480 }
+}
+{ frames: 51888, elapsedMs: 17758 }
+{ experiment: 'share-0.75', rows: 12 }
+{ experiment: 'counterexample-0.75', rows: 24 }
+{ experiment: 'share-0.8', rows: 36 }
+{ experiment: 'counterexample-0.8', rows: 48 }
+{ experiment: 'share-0.85', rows: 60 }
+{ experiment: 'counterexample-0.85', rows: 72 }
+{ experiment: 'rank95', rows: 84 }
+{ experiment: 'duration-4', rows: 96 }
+{ experiment: 'duration-24', rows: 108 }
+{ experiment: 'duration-72', rows: 120 }
+{ experiment: 'crowd-falling', rows: 132 }
+{ experiment: 'd1-level-1', rows: 144 }
+{ experiment: 'd1-level--1', rows: 156 }
+{ experiment: 'd1-change24-1', rows: 168 }
+{ experiment: 'd1-change24--1', rows: 180 }
+{ experiment: 'd2-level-1', rows: 192 }
+{ experiment: 'd2-level--1', rows: 204 }
+{ experiment: 'd2-change24-1', rows: 216 }
+{ experiment: 'd2-change24--1', rows: 228 }
+{ experiment: 'd-level-1', rows: 240 }
+{ experiment: 'd-level--1', rows: 252 }
+{ experiment: 'd-change24-1', rows: 264 }
+{ experiment: 'd-change24--1', rows: 276 }
+{ experiment: 'contrarian-1', rows: 288 }
+{ experiment: 'exit-1-true', rows: 300 }
+{ experiment: 'exit-1-false', rows: 312 }
+{ experiment: 'weak-response-1', rows: 324 }
+{ experiment: 'absorb-1', rows: 336 }
+{ experiment: 'flow-diverge-1', rows: 348 }
+{ experiment: 'trap-1', rows: 360 }
+{ experiment: 'confirm-1', rows: 372 }
+{ experiment: 'ablation-1-0', rows: 384 }
+{ experiment: 'ablation-1-1', rows: 396 }
+{ experiment: 'ablation-1-2', rows: 408 }
+{ experiment: 'ablation-1-3', rows: 420 }
+{ experiment: 'ablation-1-4', rows: 432 }
+{ experiment: 'contrarian--1', rows: 444 }
+{ experiment: 'exit--1-true', rows: 456 }
+{ experiment: 'exit--1-false', rows: 468 }
+{ experiment: 'weak-response--1', rows: 480 }
+{ experiment: 'absorb--1', rows: 492 }
+{ experiment: 'flow-diverge--1', rows: 504 }
+{ experiment: 'trap--1', rows: 516 }
+{ experiment: 'confirm--1', rows: 528 }
+{ experiment: 'ablation--1-0', rows: 540 }
+{ experiment: 'ablation--1-1', rows: 552 }
+{ experiment: 'ablation--1-2', rows: 564 }
+{ experiment: 'ablation--1-3', rows: 576 }
+{ experiment: 'ablation--1-4', rows: 588 }
+{ experiment: 'S01', rows: 600 }
+{ experiment: 'S02', rows: 612 }
+{ experiment: 'S03', rows: 624 }
+{ experiment: 'S04', rows: 636 }
+{ experiment: 'S05', rows: 648 }
+{ experiment: 'S06', rows: 660 }
+{ experiment: 'S07', rows: 672 }
+{ experiment: 'S08', rows: 684 }
+{ experiment: 'S09', rows: 696 }
+{ experiment: 'S10', rows: 708 }
+{ experiment: 'S11', rows: 720 }
+{ experiment: 'S12', rows: 732 }
+{ sensitivity: { delay: 300, windowDays: 365 } }
+{ sensitivity: { delay: 3600, windowDays: 365 } }
+{ sensitivity: { delay: 900, windowDays: 90 } }
+{ sensitivity: { delay: 900, windowDays: 180 } }
+{
+  written: true,
+  rows: 732,
+  performance: { elapsedMs: 288582, rssMB: 635.71875 }
+}

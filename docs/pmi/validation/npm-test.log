@@ -1,0 +1,2070 @@
+
+> signallight@1.1.0 test
+> node --experimental-strip-types --test tests/*.test.ts
+
+TAP version 13
+# Subtest: archive: zip files with and without a data descriptor; one row per hour
+ok 1 - archive: zip files with and without a data descriptor; one row per hour
+  ---
+  duration_ms: 3.099708
+  type: 'test'
+  ...
+# Subtest: archive: walks back to the first day, skips days already stored, then only re-checks recent weeks
+ok 2 - archive: walks back to the first day, skips days already stored, then only re-checks recent weeks
+  ---
+  duration_ms: 49.53475
+  type: 'test'
+  ...
+# Subtest: archive: several coins at once store exactly what one at a time would
+ok 3 - archive: several coins at once store exactly what one at a time would
+  ---
+  duration_ms: 162.082666
+  type: 'test'
+  ...
+# Subtest: bar boundaries follow the exchange clock (UTC; weeks open on Monday)
+ok 4 - bar boundaries follow the exchange clock (UTC; weeks open on Monday)
+  ---
+  duration_ms: 0.925958
+  type: 'test'
+  ...
+# Subtest: closedBetween: a cache from before a close is stale right after it
+ok 5 - closedBetween: a cache from before a close is stale right after it
+  ---
+  duration_ms: 0.0855
+  type: 'test'
+  ...
+# Subtest: barShape: long lower wick with expanding volume
+ok 6 - barShape: long lower wick with expanding volume
+  ---
+  duration_ms: 1.310959
+  type: 'test'
+  ...
+# Subtest: barShape: long upper wick with shrinking volume, and a plain bar
+ok 7 - barShape: long upper wick with shrinking volume, and a plain bar
+  ---
+  duration_ms: 0.140041
+  type: 'test'
+  ...
+# Subtest: WICK_FACT has no forecast wording
+ok 8 - WICK_FACT has no forecast wording
+  ---
+  duration_ms: 0.169542
+  type: 'test'
+  ...
+# Subtest: dayShape: ratio to the median of the 20 days before, and where it closed
+ok 9 - dayShape: ratio to the median of the 20 days before, and where it closed
+  ---
+  duration_ms: 1.198291
+  type: 'test'
+  ...
+# Subtest: bigDayAt: only BTC / ETH, only at ≥ 2×, only when yesterday is the last closed day
+ok 10 - bigDayAt: only BTC / ETH, only at ≥ 2×, only when yesterday is the last closed day
+  ---
+  duration_ms: 0.224625
+  type: 'test'
+  ...
+# Subtest: bigDayAt: today so far, and the Asian session once it is over
+ok 11 - bigDayAt: today so far, and the Asian session once it is over
+  ---
+  duration_ms: 0.403708
+  type: 'test'
+  ...
+# Subtest: facts: every position has its sentence, the numbers on it, and nothing predictive
+ok 12 - facts: every position has its sentence, the numbers on it, and nothing predictive
+  ---
+  duration_ms: 0.547708
+  type: 'test'
+  ...
+# Subtest: briefText prints the line when the brief carries one
+ok 13 - briefText prints the line when the brief carries one
+  ---
+  duration_ms: 0.270542
+  type: 'test'
+  ...
+# Subtest: bigTrend: dir only when week and day agree; against follows the day alone (same rule as the plan page)
+ok 14 - bigTrend: dir only when week and day agree; against follows the day alone (same rule as the plan page)
+  ---
+  duration_ms: 0.536917
+  type: 'test'
+  ...
+# Subtest: tfTrendText: since when, and the close that ends it
+ok 15 - tfTrendText: since when, and the close that ends it
+  ---
+  duration_ms: 50.612458
+  type: 'test'
+  ...
+# Subtest: tfTrend: the run of the current direction and the failure price beyond the protective swing
+ok 16 - tfTrend: the run of the current direction and the failure price beyond the protective swing
+  ---
+  duration_ms: 1.70175
+  type: 'test'
+  ...
+# Subtest: too few bars: no brief
+ok 17 - too few bars: no brief
+  ---
+  duration_ms: 0.655125
+  type: 'test'
+  ...
+# Subtest: every bar after warm-up: numbers high to low, the conditions use the card's own numbers, no forecasts
+ok 18 - every bar after warm-up: numbers high to low, the conditions use the card's own numbers, no forecasts
+  ---
+  duration_ms: 29.684459
+  type: 'test'
+  ...
+# Subtest: stall (②): the low, the turn line, the daily line; band from the low to the bounce high
+ok 19 - stall (②): the low, the turn line, the daily line; band from the low to the bounce high
+  ---
+  duration_ms: 0.264625
+  type: 'test'
+  ...
+# Subtest: turned (④): the higher low is what to hold, and the nearest level ahead replaces the turn line
+ok 20 - turned (④): the higher low is what to hold, and the nearest level ahead replaces the turn line
+  ---
+  duration_ms: 0.266541
+  type: 'test'
+  ...
+# Subtest: phaseTone: down / up by what the cell says, the middle ones neutral
+ok 21 - phaseTone: down / up by what the cell says, the middle ones neutral
+  ---
+  duration_ms: 0.138625
+  type: 'test'
+  ...
+# Subtest: starts as the built-in ten, which stay the research pool
+ok 22 - starts as the built-in ten, which stay the research pool
+  ---
+  duration_ms: 23.27375
+  type: 'test'
+  ...
+# Subtest: adding checks the Binance perpetual and restarts the history jobs
+ok 23 - adding checks the Binance perpetual and restarts the history jobs
+  ---
+  duration_ms: 25.150042
+  type: 'test'
+  ...
+# Subtest: unknown, delisted, malformed and duplicate coins are refused
+ok 24 - unknown, delisted, malformed and duplicate coins are refused
+  ---
+  duration_ms: 1.88925
+  type: 'test'
+  ...
+# Subtest: hiding keeps the row; showing again re-checks; at least one coin stays
+ok 25 - hiding keeps the row; showing again re-checks; at least one coin stays
+  ---
+  duration_ms: 2.2555
+  type: 'test'
+  ...
+# Subtest: at most MAX_ACTIVE_COINS are shown
+ok 26 - at most MAX_ACTIVE_COINS are shown
+  ---
+  duration_ms: 7.782541
+  type: 'test'
+  ...
+# Subtest: rename and reorder
+ok 27 - rename and reorder
+  ---
+  duration_ms: 0.520125
+  type: 'test'
+  ...
+# Subtest: losing side: the zone from E47, holding the plan first, no top-up recommendation
+ok 28 - losing side: the zone from E47, holding the plan first, no top-up recommendation
+  ---
+  duration_ms: 1.522625
+  type: 'test'
+  ...
+# Subtest: winning side: hold / cut on a failed close / cut at the touch / add, in USDT for both outcomes
+ok 29 - winning side: hold / cut on a failed close / cut at the touch / add, in USDT for both outcomes
+  ---
+  duration_ms: 1.980958
+  type: 'test'
+  ...
+# Subtest: three add tiers; isolated aggressive adds only with the floating profit
+ok 30 - three add tiers; isolated aggressive adds only with the floating profit
+  ---
+  duration_ms: 0.498167
+  type: 'test'
+  ...
+# Subtest: must exit: only against the daily trend; the tighter stop, the bounce exit, the flip back
+ok 31 - must exit: only against the daily trend; the tighter stop, the bounce exit, the flip back
+  ---
+  duration_ms: 1.7375
+  type: 'test'
+  ...
+# Subtest: hedge plan: one-way mode cannot lock; fees, frozen result and funding of full and half locks
+ok 32 - hedge plan: one-way mode cannot lock; fees, frozen result and funding of full and half locks
+  ---
+  duration_ms: 0.341625
+  type: 'test'
+  ...
+# Subtest: the trend alert fires once when the daily trend turns against a holding
+ok 33 - the trend alert fires once when the daily trend turns against a holding
+  ---
+  duration_ms: 25.763458
+  type: 'test'
+  ...
+# Subtest: defend settings: the parameter defaults are the rule as researched; other values change it
+ok 34 - defend settings: the parameter defaults are the rule as researched; other values change it
+  ---
+  duration_ms: 284.133209
+  type: 'test'
+  ...
+# Subtest: simulator: half off at 2R, slippage on stops, a limit entry price, and the mark price as the trigger
+ok 35 - simulator: half off at 2R, slippage on stops, a limit entry price, and the mark price as the trigger
+  ---
+  duration_ms: 0.563208
+  type: 'test'
+  ...
+# Subtest: taker flow: the sum of buying minus selling; unknown when a bar lacks it or the bars start too late
+ok 36 - taker flow: the sum of buying minus selling; unknown when a bar lacks it or the bars start too late
+  ---
+  duration_ms: 0.083875
+  type: 'test'
+  ...
+# Subtest: open interest flush: measured against its own past; later hours never change it
+ok 37 - open interest flush: measured against its own past; later hours never change it
+  ---
+  duration_ms: 0.306084
+  type: 'test'
+  ...
+# Subtest: defends: stops beyond the extreme, the far one at least as far, and nothing looks ahead
+ok 38 - defends: stops beyond the extreme, the far one at least as far, and nothing looks ahead
+  ---
+  duration_ms: 238.384583
+  type: 'test'
+  ...
+# Subtest: near stop: from the hour chart, beyond the defended extreme even when the hour chart has a higher low
+ok 39 - near stop: from the hour chart, beyond the defended extreme even when the hour chart has a higher low
+  ---
+  duration_ms: 1.200083
+  type: 'test'
+  ...
+# Subtest: live defends: the events a scan of the whole history finds, with the stops it found
+ok 40 - live defends: the events a scan of the whole history finds, with the stops it found
+  ---
+  duration_ms: 203.693375
+  type: 'test'
+  ...
+# Subtest: live defends: a bar since the entry that reached the near stop drops it; the far stop or a big run drops the plan
+ok 41 - live defends: a bar since the entry that reached the near stop drops it; the far stop or a big run drops the plan
+  ---
+  duration_ms: 80.950666
+  type: 'test'
+  ...
+# Subtest: near stop of a plan: as the research placed it, only when nearer than the far stop and the hour chart is up to date
+ok 42 - near stop of a plan: as the research placed it, only when nearer than the far stop and the hour chart is up to date
+  ---
+  duration_ms: 7.26225
+  type: 'test'
+  ...
+# Subtest: previous week / month: the period containing the moment is left out, on a Monday too
+ok 43 - previous week / month: the period containing the moment is left out, on a Monday too
+  ---
+  duration_ms: 4.099667
+  type: 'test'
+  ...
+# Subtest: lines of defence: near, mid, far, each further away and on the defended side
+ok 44 - lines of defence: near, mid, far, each further away and on the defended side
+  ---
+  duration_ms: 5.420125
+  type: 'test'
+  ...
+# Subtest: events: only known names; active visitors, retention and feature use by distinct visitors
+ok 45 - events: only known names; active visitors, retention and feature use by distinct visitors
+  ---
+  duration_ms: 13.488708
+  type: 'test'
+  ...
+# Subtest: events: the visitor ID is built without crypto.randomUUID (missing on plain HTTP) and passes the server check
+ok 46 - events: the visitor ID is built without crypto.randomUUID (missing on plain HTTP) and passes the server check
+  ---
+  duration_ms: 2.52275
+  type: 'test'
+  ...
+# Subtest: signatures: Binance's documented example, OKX base64 HMAC-SHA256 of ts + method + path + body
+ok 47 - signatures: Binance's documented example, OKX base64 HMAC-SHA256 of ts + method + path + body
+  ---
+  duration_ms: 2.226208
+  type: 'test'
+  ...
+# Subtest: read-only checks refuse trading and withdrawal permissions
+ok 48 - read-only checks refuse trading and withdrawal permissions
+  ---
+  duration_ms: 0.420875
+  type: 'test'
+  ...
+# Subtest: coinFor maps exchange base assets to the site's coins
+ok 49 - coinFor maps exchange base assets to the site's coins
+  ---
+  duration_ms: 0.066709
+  type: 'test'
+  ...
+# Subtest: parseOkx: equity, contracts to coins, directions, liquidation, unknown coins, stop orders
+ok 50 - parseOkx: equity, contracts to coins, directions, liquidation, unknown coins, stop orders
+  ---
+  duration_ms: 1.084416
+  type: 'test'
+  ...
+# Subtest: parseBinance: margin balance, hedge-mode sides, classic and algo stop orders
+ok 51 - parseBinance: margin balance, hedge-mode sides, classic and algo stop orders
+  ---
+  duration_ms: 0.372917
+  type: 'test'
+  ...
+# Subtest: exAccountOf: the exchange account itself, stable ids, page settings by position, unlisted coins kept
+ok 52 - exAccountOf: the exchange account itself, stable ids, page settings by position, unlisted coins kept
+  ---
+  duration_ms: 14.9695
+  type: 'test'
+  ...
+# Subtest: migrateMirrors: old mirror accounts go, their position settings become prefs (old keys had no margin mode)
+ok 53 - migrateMirrors: old mirror accounts go, their position settings become prefs (old keys had no margin mode)
+  ---
+  duration_ms: 0.190542
+  type: 'test'
+  ...
+# Subtest: exGuard and the guard alert: no stop order, a stop beyond liquidation, partial cover; ids stay stable
+ok 54 - exGuard and the guard alert: no stop order, a stop beyond liquidation, partial cover; ids stay stable
+  ---
+  duration_ms: 3.003209
+  type: 'test'
+  ...
+# Subtest: an isolated and a cross position on the same contract stay apart, each with its own stop orders
+ok 55 - an isolated and a cross position on the same contract stay apart, each with its own stop orders
+  ---
+  duration_ms: 1.317542
+  type: 'test'
+  ...
+# Subtest: a missing stop order leads the status
+ok 56 - a missing stop order leads the status
+  ---
+  duration_ms: 1.10125
+  type: 'test'
+  ...
+# Subtest: migration 13: the ETF flow and premium tables on a v12 database
+ok 57 - migration 13: the ETF flow and premium tables on a v12 database
+  ---
+  duration_ms: 7.659875
+  type: 'test'
+  ...
+# Subtest: ETF flow sync keeps the first published value, skips the source's holiday zeros and survives a bad response
+ok 58 - ETF flow sync keeps the first published value, skips the source's holiday zeros and survives a bad response
+  ---
+  duration_ms: 16.698292
+  type: 'test'
+  ...
+# Subtest: rankIn counts the share strictly below
+ok 59 - rankIn counts the share strictly below
+  ---
+  duration_ms: 0.999167
+  type: 'test'
+  ...
+# Subtest: buyState bands follow the 7-day rank
+ok 60 - buyState bands follow the 7-day rank
+  ---
+  duration_ms: 0.167458
+  type: 'test'
+  ...
+# Subtest: flowNow ranks the day and the sums against the previous days only, and counts the streak
+ok 61 - flowNow ranks the day and the sums against the previous days only, and counts the streak
+  ---
+  duration_ms: 1.442166
+  type: 'test'
+  ...
+# Subtest: true premium removes the USDT peg
+ok 62 - true premium removes the USDT peg
+  ---
+  duration_ms: 0.078791
+  type: 'test'
+  ...
+# Subtest: premarket days use the 08–12 UTC bars on weekdays only and need enough bars
+ok 63 - premarket days use the 08–12 UTC bars on weekdays only and need enough bars
+  ---
+  duration_ms: 2.011875
+  type: 'test'
+  ...
+# Subtest: premium Z and its bands
+ok 64 - premium Z and its bands
+  ---
+  duration_ms: 0.380917
+  type: 'test'
+  ...
+# Subtest: the Z table counts inflow days and session rises per band, with an all-days row
+ok 65 - the Z table counts inflow days and session rises per band, with an all-days row
+  ---
+  duration_ms: 0.275541
+  type: 'test'
+  ...
+# Subtest: after table, correlation and fifths
+ok 66 - after table, correlation and fifths
+  ---
+  duration_ms: 0.198708
+  type: 'test'
+  ...
+# Subtest: runs skip flat days without breaking, and see the opposite run before
+ok 67 - runs skip flat days without breaking, and see the opposite run before
+  ---
+  duration_ms: 2.509958
+  type: 'test'
+  ...
+# Subtest: a turn: first day over the bar, then the 2nd and 3rd day by their sum
+ok 68 - a turn: first day over the bar, then the 2nd and 3rd day by their sum
+  ---
+  duration_ms: 1.401208
+  type: 'test'
+  ...
+# Subtest: history counts earlier turns of the same kind and side only, from the time the number is out
+ok 69 - history counts earlier turns of the same kind and side only, from the time the number is out
+  ---
+  duration_ms: 1.103083
+  type: 'test'
+  ...
+# Subtest: the alert: latest day only, once, not when stale, and the kinds can be switched off
+ok 70 - the alert: latest day only, once, not when stale, and the kinds can be switched off
+  ---
+  duration_ms: 0.621583
+  type: 'test'
+  ...
+# Subtest: alert settings are checked
+ok 71 - alert settings are checked
+  ---
+  duration_ms: 0.970958
+  type: 'test'
+  ...
+# Subtest: the flow source is behind only when a session is missing, not over a weekend or one holiday
+ok 72 - the flow source is behind only when a session is missing, not over a weekend or one holiday
+  ---
+  duration_ms: 0.109292
+  type: 'test'
+  ...
+# Subtest: sweptLow: the low of the 7 days before, only when this bar breaks it
+ok 73 - sweptLow: the low of the 7 days before, only when this bar breaks it
+  ---
+  duration_ms: 0.686542
+  type: 'test'
+  ...
+# Subtest: settledFunding: the last settlement at or before the moment
+ok 74 - settledFunding: the last settlement at or before the moment
+  ---
+  duration_ms: 0.072417
+  type: 'test'
+  ...
+# Subtest: oiChangeRank: 24-hour change and where it falls in the year before
+ok 75 - oiChangeRank: 24-hour change and where it falls in the year before
+  ---
+  duration_ms: 19.577208
+  type: 'test'
+  ...
+# Subtest: flushState: E43's groups
+ok 76 - flushState: E43's groups
+  ---
+  duration_ms: 0.092709
+  type: 'test'
+  ...
+# Subtest: flushAt: only BTC / ETH, only within 24 hours of the sweep, null when data is missing
+ok 77 - flushAt: only BTC / ETH, only within 24 hours of the sweep, null when data is missing
+  ---
+  duration_ms: 6.958542
+  type: 'test'
+  ...
+# Subtest: flushAt: the newest sweep wins, and a lower low after it is reported
+ok 78 - flushAt: the newest sweep wins, and a lower low after it is reported
+  ---
+  duration_ms: 2.734333
+  type: 'test'
+  ...
+# Subtest: texts: every state has its numbers, nothing predictive
+ok 79 - texts: every state has its numbers, nothing predictive
+  ---
+  duration_ms: 39.951584
+  type: 'test'
+  ...
+# Subtest: who pays whom and how much
+ok 80 - who pays whom and how much
+  ---
+  duration_ms: 0.966666
+  type: 'test'
+  ...
+# Subtest: cost per day: longs pay when positive, shorts the reverse
+ok 81 - cost per day: longs pay when positive, shorts the reverse
+  ---
+  duration_ms: 37.963541
+  type: 'test'
+  ...
+# Subtest: crowding by 90-day rank, streak and 7-day mean use settled history only
+ok 82 - crowding by 90-day rank, streak and 7-day mean use settled history only
+  ---
+  duration_ms: 3.200875
+  type: 'test'
+  ...
+# Subtest: no forecasting words
+ok 83 - no forecasting words
+  ---
+  duration_ms: 0.688166
+  type: 'test'
+  ...
+# Subtest: history: walks back to the exchange's first bar, then repairs a deleted stretch
+ok 84 - history: walks back to the exchange's first bar, then repairs a deleted stretch
+  ---
+  duration_ms: 499.33575
+  type: 'test'
+  ...
+# Subtest: history: retention is by age per timeframe; daily bars are kept forever
+ok 85 - history: retention is by age per timeframe; daily bars are kept forever
+  ---
+  duration_ms: 1.263458
+  type: 'test'
+  ...
+# Subtest: history: bars stored before taker volume was kept are asked for it once
+ok 86 - history: bars stored before taker volume was kept are asked for it once
+  ---
+  duration_ms: 80.252542
+  type: 'test'
+  ...
+# Subtest: history: mark-price series are started and kept current here
+ok 87 - history: mark-price series are started and kept current here
+  ---
+  duration_ms: 176.81275
+  type: 'test'
+  ...
+# Subtest: history: a primary series nobody has loaded yet is started here
+ok 88 - history: a primary series nobody has loaded yet is started here
+  ---
+  duration_ms: 107.59175
+  type: 'test'
+  ...
+# Subtest: impulse: counted once, on the first close where speed, clean path and volume all hold
+ok 89 - impulse: counted once, on the first close where speed, clean path and volume all hold
+  ---
+  duration_ms: 2.143916
+  type: 'test'
+  ...
+# Subtest: impulse: the 3-ATR chandelier follows the high and ends when a wick touches it
+ok 90 - impulse: the 3-ATR chandelier follows the high and ends when a wick touches it
+  ---
+  duration_ms: 2.81725
+  type: 'test'
+  ...
+# Subtest: impulse: quiet ranks and labels
+ok 91 - impulse: quiet ranks and labels
+  ---
+  duration_ms: 8.360083
+  type: 'test'
+  ...
+# Subtest: impulse: every sentence stays descriptive
+ok 92 - impulse: every sentence stays descriptive
+  ---
+  duration_ms: 2.0865
+  type: 'test'
+  ...
+# Subtest: impulse mail: off by default, fresh triggers only, once per impulse
+ok 93 - impulse mail: off by default, fresh triggers only, once per impulse
+  ---
+  duration_ms: 42.759
+  type: 'test'
+  ...
+# Subtest: levels report: every method is measured against random lines on the same coin and dates
+ok 94 - levels report: every method is measured against random lines on the same coin and dates
+  ---
+  duration_ms: 1471.391458
+  type: 'test'
+  ...
+# Subtest: mail config: validated, the password is kept when left blank, alerts need a complete setup
+ok 95 - mail config: validated, the password is kept when left blank, alerts need a complete setup
+  ---
+  duration_ms: 11.507334
+  type: 'test'
+  ...
+# [error] [system] 邮件发送失败：x (11ms) {"error":"登录被拒绝：请检查发件邮箱和授权码（多数邮箱要用授权码，不是登录密码）","host":"127.0.0.1","port":54981}
+# Subtest: mail: sends through SMTP with the stored code; a wrong code reads as a login problem
+ok 96 - mail: sends through SMTP with the stored code; a wrong code reads as a login problem
+  ---
+  duration_ms: 226.684709
+  type: 'test'
+  ...
+# Subtest: alerts: one mail per kind in 30 minutes, repeats counted into the next; daily digest
+ok 97 - alerts: one mail per kind in 30 minutes, repeats counted into the next; daily digest
+  ---
+  duration_ms: 157.202708
+  type: 'test'
+  ...
+# Subtest: the user's screenshot: 2.17 ZEC at 1,267.46, add at 1,350 to move the average to 1,290
+ok 98 - the user's screenshot: 2.17 ZEC at 1,267.46, add at 1,350 to move the average to 1,290
+  ---
+  duration_ms: 1.430125
+  type: 'test'
+  ...
+# Subtest: isolated liquidation from the position's own margin and the exchange's maintenance rate
+ok 99 - isolated liquidation from the position's own margin and the exchange's maintenance rate
+  ---
+  duration_ms: 0.350333
+  type: 'test'
+  ...
+# Subtest: cross liquidation over the whole cross account: other contracts, isolated equity, hedge legs, an add
+ok 100 - cross liquidation over the whole cross account: other contracts, isolated equity, hedge legs, an add
+  ---
+  duration_ms: 0.559541
+  type: 'test'
+  ...
+# Subtest: maxAdd on a live position: the free margin and the account-level liquidation limit it, not the account leverage
+ok 101 - maxAdd on a live position: the free margin and the account-level liquidation limit it, not the account leverage
+  ---
+  duration_ms: 0.53925
+  type: 'test'
+  ...
+# Subtest: everything at its stop: covered parts at the stop, the rest to liquidation (isolated: its margin)
+ok 102 - everything at its stop: covered parts at the stop, the rest to liquidation (isolated: its margin)
+  ---
+  duration_ms: 0.369167
+  type: 'test'
+  ...
+# Subtest: stress test: isolated loses its margin at most, cross is wiped at its maintenance margin
+ok 103 - stress test: isolated loses its margin at most, cross is wiped at its maintenance margin
+  ---
+  duration_ms: 1.391792
+  type: 'test'
+  ...
+# Subtest: beta of daily returns and the stop against the structure stop
+ok 104 - beta of daily returns and the stop against the structure stop
+  ---
+  duration_ms: 22.503625
+  type: 'test'
+  ...
+# Subtest: changes skips gaps in the series
+ok 105 - changes skips gaps in the series
+  ---
+  duration_ms: 0.606333
+  type: 'test'
+  ...
+# Subtest: percentile rank, quantile and bands
+ok 106 - percentile rank, quantile and bands
+  ---
+  duration_ms: 0.099417
+  type: 'test'
+  ...
+# Subtest: bucket table counts each side by size, with how often and the latest day
+ok 107 - bucket table counts each side by size, with how often and the latest day
+  ---
+  duration_ms: 0.169458
+  type: 'test'
+  ...
+# Subtest: top moves keep one per crash
+ok 108 - top moves keep one per crash
+  ---
+  duration_ms: 0.354375
+  type: 'test'
+  ...
+# Subtest: after gives the change from that close, null past the end
+ok 109 - after gives the change from that close, null past the end
+  ---
+  duration_ms: 0.080958
+  type: 'test'
+  ...
+# Subtest: leverage table: liquidation by the wick from the day's open, within the day and over the hold
+ok 110 - leverage table: liquidation by the wick from the day's open, within the day and over the hold
+  ---
+  duration_ms: 0.212167
+  type: 'test'
+  ...
+# Subtest: worst span and the swing after the biggest moves
+ok 111 - worst span and the swing after the biggest moves
+  ---
+  duration_ms: 0.307417
+  type: 'test'
+  ...
+# Subtest: price ladder: prices from the reference, shares of days, and the share given the move so far
+ok 112 - price ladder: prices from the reference, shares of days, and the share given the move so far
+  ---
+  duration_ms: 0.137125
+  type: 'test'
+  ...
+# Subtest: rebounds compare big days with every day, one case per week
+ok 113 - rebounds compare big days with every day, one case per week
+  ---
+  duration_ms: 0.477
+  type: 'test'
+  ...
+# Subtest: realised volatility and streaks
+ok 114 - realised volatility and streaks
+  ---
+  duration_ms: 0.495625
+  type: 'test'
+  ...
+# Subtest: levels: nearest first on each side, one level within 0.25 ATR, three a side, lowest first
+ok 115 - levels: nearest first on each side, one level within 0.25 ATR, three a side, lowest first
+  ---
+  duration_ms: 1.396083
+  type: 'test'
+  ...
+# Subtest: location: within keyAtr × ATR of a support or a resistance, the nearer wins, else the middle
+ok 116 - location: within keyAtr × ATR of a support or a resistance, the nearer wins, else the middle
+  ---
+  duration_ms: 0.350458
+  type: 'test'
+  ...
+# Subtest: step 3: key-level setups entered on the last three closed bars (newest first), then the waiting ones
+ok 117 - step 3: key-level setups entered on the last three closed bars (newest first), then the waiting ones
+  ---
+  duration_ms: 0.217959
+  type: 'test'
+  ...
+# Subtest: trend: one plain sentence from the structure
+ok 118 - trend: one plain sentence from the structure
+  ---
+  duration_ms: 0.076417
+  type: 'test'
+  ...
+# Subtest: research: numbers only for the timeframes researched, with the current rules
+ok 119 - research: numbers only for the timeframes researched, with the current rules
+  ---
+  duration_ms: 0.598458
+  type: 'test'
+  ...
+# Subtest: research sentences follow the verdicts and never claim more
+ok 120 - research sentences follow the verdicts and never claim more
+  ---
+  duration_ms: 12.351
+  type: 'test'
+  ...
+# Subtest: checklist: five items filled in from the setup and the higher frame
+ok 121 - checklist: five items filled in from the setup and the higher frame
+  ---
+  duration_ms: 14.303583
+  type: 'test'
+  ...
+# Subtest: checklist without a setup: ① direction only, ② the location, ③–⑤ not met
+ok 122 - checklist without a setup: ① direction only, ② the location, ③–⑤ not met
+  ---
+  duration_ms: 0.144125
+  type: 'test'
+  ...
+# Subtest: checklist footer: what the textbook rows say, never more
+ok 123 - checklist footer: what the textbook rows say, never more
+  ---
+  duration_ms: 1.931083
+  type: 'test'
+  ...
+# Subtest: next level: nearest level beyond the entry in the trade's direction, in R
+ok 124 - next level: nearest level beyond the entry in the trade's direction, in R
+  ---
+  duration_ms: 1.032208
+  type: 'test'
+  ...
+# Subtest: long wick: found, entered on the first close above its high, and the mirror for shorts
+ok 125 - long wick: found, entered on the first close above its high, and the mirror for shorts
+  ---
+  duration_ms: 1.69575
+  type: 'test'
+  ...
+# Subtest: long wick: the window is 3 bars, and a close below the low first voids it
+ok 126 - long wick: the window is 3 bars, and a close below the low first voids it
+  ---
+  duration_ms: 0.248042
+  type: 'test'
+  ...
+# Subtest: not a long wick: too small, the close too low, or not the lowest of the last bars
+ok 127 - not a long wick: too small, the close too low, or not the lowest of the last bars
+  ---
+  duration_ms: 0.507167
+  type: 'test'
+  ...
+# Subtest: engulfing: a down bar covered by an up bar, entered above the pair's high; the mirror for shorts
+ok 128 - engulfing: a down bar covered by an up bar, entered above the pair's high; the mirror for shorts
+  ---
+  duration_ms: 0.72075
+  type: 'test'
+  ...
+# Subtest: inside-bar breakout: the first close outside the mother sets the direction; nested bars count once
+ok 129 - inside-bar breakout: the first close outside the mother sets the direction; nested bars count once
+  ---
+  duration_ms: 1.280292
+  type: 'test'
+  ...
+# Subtest: false break (2B): the first trade below the last swing low, then a close back above within 3 bars
+ok 130 - false break (2B): the first trade below the last swing low, then a close back above within 3 bars
+  ---
+  duration_ms: 1.858042
+  type: 'test'
+  ...
+# Subtest: breakout-retest: a close above the last swing high, a bar back to it, then a close above that bar's high
+ok 131 - breakout-retest: a close above the last swing high, a bar back to it, then a close above that bar's high
+  ---
+  duration_ms: 0.437708
+  type: 'test'
+  ...
+# Subtest: trend: with, against or a range, by the structure on the pattern's bar
+ok 132 - trend: with, against or a range, by the structure on the pattern's bar
+  ---
+  duration_ms: 0.060458
+  type: 'test'
+  ...
+# Subtest: key level: a support within 0.5 ATR of the extreme, known at the bar; the pattern's own bars do not count
+ok 133 - key level: a support within 0.5 ATR of the extreme, known at the bar; the pattern's own bars do not count
+  ---
+  duration_ms: 0.363375
+  type: 'test'
+  ...
+# Subtest: level source: the previous day's low and this chart's intact swings, from bars closed by then only
+ok 134 - level source: the previous day's low and this chart's intact swings, from bars closed by then only
+  ---
+  duration_ms: 27.404625
+  type: 'test'
+  ...
+# Subtest: no look-ahead: cutting off later bars changes no earlier pattern or entry
+ok 135 - no look-ahead: cutting off later bars changes no earlier pattern or entry
+  ---
+  duration_ms: 118.933834
+  type: 'test'
+  ...
+# Subtest: chunked scans give the same setups as one pass
+ok 136 - chunked scans give the same setups as one pass
+  ---
+  duration_ms: 44.618041
+  type: 'test'
+  ...
+# Subtest: patterns report: two rows per timeframe and pattern, controls, extras
+ok 137 - patterns report: two rows per timeframe and pattern, controls, extras
+  ---
+  duration_ms: 386.466167
+  type: 'test'
+  ...
+# Subtest: not enough swings: no phase
+ok 138 - not enough swings: no phase
+  ---
+  duration_ms: 0.654792
+  type: 'test'
+  ...
+# Subtest: a decline walks ① → ② → ③ → ④, then the mirror ladder takes over
+ok 139 - a decline walks ① → ② → ③ → ④, then the mirror ladder takes over
+  ---
+  duration_ms: 0.49425
+  type: 'test'
+  ...
+# Subtest: a pullback that holds above the low stays ③ with a candidate; breaking the low goes back to ①
+ok 140 - a pullback that holds above the low stays ③ with a candidate; breaking the low goes back to ①
+  ---
+  duration_ms: 0.075792
+  type: 'test'
+  ...
+# Subtest: ④ is the watch's turn: the defended low is a higher low and a close is past the bounce high
+ok 141 - ④ is the watch's turn: the defended low is a higher low and a close is past the bounce high
+  ---
+  duration_ms: 0.147583
+  type: 'test'
+  ...
+# Subtest: the two ladders mirror each other
+ok 142 - the two ladders mirror each other
+  ---
+  duration_ms: 3.662667
+  type: 'test'
+  ...
+# Subtest: simulator: target, stop, gaps and the conservative same-bar rule
+ok 143 - simulator: target, stop, gaps and the conservative same-bar rule
+  ---
+  duration_ms: 2.968833
+  type: 'test'
+  ...
+# Subtest: trailing: the stop only tightens, and the page's trailing stop matches the simulator
+ok 144 - trailing: the stop only tightens, and the page's trailing stop matches the simulator
+  ---
+  duration_ms: 0.386958
+  type: 'test'
+  ...
+# Subtest: plans: the stop sits beyond the protective swing plus the buffer; against the higher timeframe means half size
+ok 145 - plans: the stop sits beyond the protective swing plus the buffer; against the higher timeframe means half size
+  ---
+  duration_ms: 1.044041
+  type: 'test'
+  ...
+# Subtest: sizing: risk budget sets the size; the stop must come before liquidation
+ok 146 - sizing: risk budget sets the size; the stop must come before liquidation
+  ---
+  duration_ms: 0.104458
+  type: 'test'
+  ...
+# Subtest: T01 ratio conversions, raw shares preferred, 100/0 boundaries, invalid values
+ok 147 - T01 ratio conversions, raw shares preferred, 100/0 boundaries, invalid values
+  ---
+  duration_ms: 0.945042
+  type: 'test'
+  ...
+# Subtest: T02 percentage points do not become relative percent or logarithmic divergence
+ok 148 - T02 percentage points do not become relative percent or logarithmic divergence
+  ---
+  duration_ms: 0.104167
+  type: 'test'
+  ...
+# Subtest: T03 base OI only, anchor tolerance and source separation
+ok 149 - T03 base OI only, anchor tolerance and source separation
+  ---
+  duration_ms: 0.14275
+  type: 'test'
+  ...
+# Subtest: T04 settled funding math with changing intervals and sign
+ok 150 - T04 settled funding math with changing intervals and sign
+  ---
+  duration_ms: 0.080125
+  type: 'test'
+  ...
+# Subtest: T04 a REST settlement keeps a null interval until the archive proves it
+ok 151 - T04 a REST settlement keeps a null interval until the archive proves it
+  ---
+  duration_ms: 6.357209
+  type: 'test'
+  ...
+# Subtest: T05 taker volume, gaps, zero activity, and source validity
+ok 152 - T05 taker volume, gaps, zero activity, and source validity
+  ---
+  duration_ms: 0.166458
+  type: 'test'
+  ...
+# Subtest: rank excludes current; gaps reduce coverage; ties use midrank
+ok 153 - rank excludes current; gaps reduce coverage; ties use midrank
+  ---
+  duration_ms: 1.048
+  type: 'test'
+  ...
+# Subtest: T06 one rule decides when a reading could have been known
+ok 154 - T06 one rule decides when a reading could have been known
+  ---
+  duration_ms: 0.092
+  type: 'test'
+  ...
+# Subtest: T06 causal replay invariant after future appended; no 10:05 observation at 10:00
+ok 155 - T06 causal replay invariant after future appended; no 10:05 observation at 10:00
+  ---
+  duration_ms: 1.366375
+  type: 'test'
+  ...
+# Subtest: T06 raw future funding estimates excluded and spot cannot serve perpetual price
+ok 156 - T06 raw future funding estimates excluded and spot cannot serve perpetual price
+  ---
+  duration_ms: 0.423583
+  type: 'test'
+  ...
+# Subtest: T07 S01/S02 mirror, S03/S04 exits, S05/S06 spot-supported, S07/S08 divergence
+ok 157 - T07 S01/S02 mirror, S03/S04 exits, S05/S06 spot-supported, S07/S08 divergence
+  ---
+  duration_ms: 1.584042
+  type: 'test'
+  ...
+# Subtest: T07 S09/S10 trap and S11/S12 reversal candidates remain unconfirmed labels
+ok 158 - T07 S09/S10 trap and S11/S12 reversal candidates remain unconfirmed labels
+  ---
+  duration_ms: 0.546875
+  type: 'test'
+  ...
+# Subtest: T07 S00/unknown are distinct; 83% longs + strong spot up does not imply bearish
+ok 159 - T07 S00/unknown are distinct; 83% longs + strong spot up does not imply bearish
+  ---
+  duration_ms: 0.152291
+  type: 'test'
+  ...
+# Subtest: T07 evidence follows the state conditions, never the sign of a reading
+ok 160 - T07 evidence follows the state conditions, never the sign of a reading
+  ---
+  duration_ms: 0.605792
+  type: 'test'
+  ...
+# Subtest: T07 the six reversal observations carry a direction and are never a progress bar
+ok 161 - T07 the six reversal observations carry a direction and are never a progress bar
+  ---
+  duration_ms: 0.235292
+  type: 'test'
+  ...
+# Subtest: T07 a candidate is confirmed by two closes beyond the 24h extreme with spot not reversed
+ok 162 - T07 a candidate is confirmed by two closes beyond the 24h extreme with spot not reversed
+  ---
+  duration_ms: 0.510875
+  type: 'test'
+  ...
+# Subtest: T08 high longs + OI collapse means exit; never labels confirmed liquidations
+ok 163 - T08 high longs + OI collapse means exit; never labels confirmed liquidations
+  ---
+  duration_ms: 0.060459
+  type: 'test'
+  ...
+# Subtest: T09 reordered metrics header, empty/bad fields, preserved timestamp and symbol
+ok 164 - T09 reordered metrics header, empty/bad fields, preserved timestamp and symbol
+  ---
+  duration_ms: 0.283209
+  type: 'test'
+  ...
+# Subtest: T09 microsecond spot archives, header klines, true funding interval
+ok 165 - T09 microsecond spot archives, header klines, true funding interval
+  ---
+  duration_ms: 0.156667
+  type: 'test'
+  ...
+# Subtest: T09 archive wins an hour that has both sources; REST only fills the hours it lacks
+ok 166 - T09 archive wins an hour that has both sources; REST only fills the hours it lacks
+  ---
+  duration_ms: 0.6635
+  type: 'test'
+  ...
+# Subtest: T09 append-only migration upgrades v14; idempotent imports retain corrections
+ok 167 - T09 append-only migration upgrades v14; idempotent imports retain corrections
+  ---
+  duration_ms: 1.59875
+  type: 'test'
+  ...
+# Subtest: T09 SQLite backup/restore retains data and latest compatible schema
+ok 168 - T09 SQLite backup/restore retains data and latest compatible schema
+  ---
+  duration_ms: 23.874792
+  type: 'test'
+  ...
+# Subtest: T10 recursive pure-engine import allowlist uses TS AST including re-exports
+ok 169 - T10 recursive pure-engine import allowlist uses TS AST including re-exports
+  ---
+  duration_ms: 88.051875
+  type: 'test'
+  ...
+# Subtest: T10 display-only parameters are never read by the engine
+ok 170 - T10 display-only parameters are never read by the engine
+  ---
+  duration_ms: 0.392
+  type: 'test'
+  ...
+# Subtest: T11 next executable bar, funding and cost, high/low MAE/MFE
+ok 171 - T11 next executable bar, funding and cost, high/low MAE/MFE
+  ---
+  duration_ms: 0.246375
+  type: 'test'
+  ...
+# Subtest: T11 OHLC dual hits conservative, FDR, small samples and purging
+ok 172 - T11 OHLC dual hits conservative, FDR, small samples and purging
+  ---
+  duration_ms: 0.136875
+  type: 'test'
+  ...
+# Subtest: T11 continuous states do not count every hour and reentry requires exit
+ok 173 - T11 continuous states do not count every hour and reentry requires exit
+  ---
+  duration_ms: 0.90975
+  type: 'test'
+  ...
+# Subtest: T12 page copy never states a win rate, a probability or a bottom call
+ok 174 - T12 page copy never states a win rate, a probability or a bottom call
+  ---
+  duration_ms: 0.408375
+  type: 'test'
+  ...
+# Subtest: T13 the PMI migrations leave every older table's structure and rows alone
+ok 175 - T13 the PMI migrations leave every older table's structure and rows alone
+  ---
+  duration_ms: 1.5105
+  type: 'test'
+  ...
+# Subtest: T14 API allowlist, future/milliseconds/infinite time, bounded windows
+ok 176 - T14 API allowlist, future/milliseconds/infinite time, bounded windows
+  ---
+  duration_ms: 1.145459
+  type: 'test'
+  ...
+# Subtest: T14 persistent lease excludes competing processes and expires safely
+ok 177 - T14 persistent lease excludes competing processes and expires safely
+  ---
+  duration_ms: 0.186125
+  type: 'test'
+  ...
+# Subtest: T06 appending the FIRST future metric cannot change earlier missing reason/hash
+ok 178 - T06 appending the FIRST future metric cannot change earlier missing reason/hash
+  ---
+  duration_ms: 0.281166
+  type: 'test'
+  ...
+# Subtest: T06 freshness is measured at decision availability, not sampled hour
+ok 179 - T06 freshness is measured at decision availability, not sampled hour
+  ---
+  duration_ms: 0.14975
+  type: 'test'
+  ...
+# Subtest: T14 outcome requires explicit historical opt-in and cache revision increments
+ok 180 - T14 outcome requires explicit historical opt-in and cache revision increments
+  ---
+  duration_ms: 0.231958
+  type: 'test'
+  ...
+# Subtest: T06 replay cannot read a research report published after asOf
+ok 181 - T06 replay cannot read a research report published after asOf
+  ---
+  duration_ms: 0.160875
+  type: 'test'
+  ...
+# Subtest: T14 gap detection lists the 15-minute slots no row covers
+ok 182 - T14 gap detection lists the 15-minute slots no row covers
+  ---
+  duration_ms: 0.155167
+  type: 'test'
+  ...
+# Subtest: T10 importing a research report is idempotent and refuses a report without a time
+ok 183 - T10 importing a research report is idempotent and refuses a report without a time
+  ---
+  duration_ms: 0.5245
+  type: 'test'
+  ...
+# Subtest: T14 hourly states are computed once, stored, and read back without recomputing
+ok 184 - T14 hourly states are computed once, stored, and read back without recomputing
+  ---
+  duration_ms: 1171.554875
+  type: 'test'
+  ...
+# Subtest: T14 the dashboard carries six observations per side and a live price that stays out of the state
+ok 185 - T14 the dashboard carries six observations per side and a live price that stays out of the state
+  ---
+  duration_ms: 3.340875
+  type: 'test'
+  ...
+# Subtest: T07 complete raw-history fixtures produce all twelve symmetric state candidates
+ok 186 - T07 complete raw-history fixtures produce all twelve symmetric state candidates
+  ---
+  duration_ms: 1596.495666
+  type: 'test'
+  ...
+# Subtest: T14 bars-only and funding-only reads match the raw bundle
+ok 187 - T14 bars-only and funding-only reads match the raw bundle
+  ---
+  duration_ms: 0.548792
+  type: 'test'
+  ...
+# Subtest: precompute: a step that never settles is given up on instead of hanging the pass
+ok 188 - precompute: a step that never settles is given up on instead of hanging the pass
+  ---
+  duration_ms: 34.115959
+  type: 'test'
+  ...
+# Subtest: migration 14: footprint and range tables on a v13 database
+ok 189 - migration 14: footprint and range tables on a v13 database
+  ---
+  duration_ms: 6.109625
+  type: 'test'
+  ...
+# Subtest: live: advancing in two steps (a restart in between) stores exactly the events of one full replay, no duplicates
+ok 190 - live: advancing in two steps (a restart in between) stores exactly the events of one full replay, no duplicates
+  ---
+  duration_ms: 53.488333
+  type: 'test'
+  ...
+# Subtest: live: a new footprint epoch (archive back-fill finished) starts a fresh lineage; the old one is kept
+ok 191 - live: a new footprint epoch (archive back-fill finished) starts a fresh lineage; the old one is kept
+  ---
+  duration_ms: 22.652416
+  type: 'test'
+  ...
+# Subtest: live: bars still within a day of now need a fresh primary fetch that closed after them
+ok 192 - live: bars still within a day of now need a fresh primary fetch that closed after them
+  ---
+  duration_ms: 0.735916
+  type: 'test'
+  ...
+# Subtest: alerts: only chosen kinds, coins and periods; old (back-filled) events and seen ones are skipped
+ok 193 - alerts: only chosen kinds, coins and periods; old (back-filled) events and seen ones are skipped
+  ---
+  duration_ms: 49.45525
+  type: 'test'
+  ...
+# Subtest: collector: a bar contiguous with the stored one is valid; the first bar after a mid-bar start is partial
+ok 194 - collector: a bar contiguous with the stored one is valid; the first bar after a mid-bar start is partial
+  ---
+  duration_ms: 1.004
+  type: 'test'
+  ...
+# Subtest: cleanup: footprint older than the keep window is deleted
+ok 195 - cleanup: footprint older than the keep window is deleted
+  ---
+  duration_ms: 0.122125
+  type: 'test'
+  ...
+# Subtest: archive back-fill: a day fully from the archive is done even with bars that failed reconciliation
+ok 196 - archive back-fill: a day fully from the archive is done even with bars that failed reconciliation
+  ---
+  duration_ms: 3.297791
+  type: 'test'
+  ...
+# Subtest: reconcile: within the 3% tolerance a bar earlier marked as mismatched is valid again; beyond it stays partial
+ok 197 - reconcile: within the 3% tolerance a bar earlier marked as mismatched is valid again; beyond it stays partial
+  ---
+  duration_ms: 0.551292
+  type: 'test'
+  ...
+# Subtest: RMA seeds with the SMA of the first len values, like Pine ta.rma
+ok 198 - RMA seeds with the SMA of the first len values, like Pine ta.rma
+  ---
+  duration_ms: 0.823166
+  type: 'test'
+  ...
+# Subtest: box: forms when HH − LL ≤ K × ATR; a close equal to the edge does not break it; strictly beyond does
+ok 199 - box: forms when HH − LL ≤ K × ATR; a close equal to the edge does not break it; strictly beyond does
+  ---
+  duration_ms: 0.493083
+  type: 'test'
+  ...
+# Subtest: box: R1 needs ER ≤ 0.35, R2 needs compression ≤ 0.85, R3 counts separate edge touch groups
+ok 200 - box: R1 needs ER ≤ 0.35, R2 needs compression ≤ 0.85, R3 counts separate edge touch groups
+  ---
+  duration_ms: 0.154292
+  type: 'test'
+  ...
+# Subtest: footprint: distribution conserves volume and delta, splits a row on a bin edge by overlap, keeps outside volume apart
+ok 201 - footprint: distribution conserves volume and delta, splits a row on a bin edge by overlap, keeps outside volume apart
+  ---
+  duration_ms: 0.221334
+  type: 'test'
+  ...
+# Subtest: footprint: POC ties go to the bin nearest the middle (then the lower one); value area ties expand down
+ok 202 - footprint: POC ties go to the bin nearest the middle (then the lower one); value area ties expand down
+  ---
+  duration_ms: 0.09975
+  type: 'test'
+  ...
+# Subtest: footprint: quality check and stacked imbalance on adjacent rows only
+ok 203 - footprint: quality check and stacked imbalance on adjacent rows only
+  ---
+  duration_ms: 0.212792
+  type: 'test'
+  ...
+# Subtest: footprint: a bar is partial when any 5-minute part is missing or not valid
+ok 204 - footprint: a bar is partial when any 5-minute part is missing or not valid
+  ---
+  duration_ms: 0.152167
+  type: 'test'
+  ...
+# Subtest: warn: freezes on the 2nd same-direction bar, a break on the 10th bar after counts, cancel keeps the prediction
+ok 205 - warn: freezes on the 2nd same-direction bar, a break on the 10th bar after counts, cancel keeps the prediction
+  ---
+  duration_ms: 0.196084
+  type: 'test'
+  ...
+# Subtest: warn: no break within 10 bars → timeout on the 10th; a later break does not change it; new box resets
+ok 206 - warn: no break within 10 bars → timeout on the 10th; a later break does not change it; new box resets
+  ---
+  duration_ms: 0.252375
+  type: 'test'
+  ...
+# Subtest: follow: retest within 6 bars, ATR buffer, return into the box ends it as failed
+ok 207 - follow: retest within 6 bars, ATR buffer, return into the box ends it as failed
+  ---
+  duration_ms: 0.422875
+  type: 'test'
+  ...
+# Subtest: lux benchmark: strict <, the forming bar counted twice, the breakout bar counted in the final colour
+ok 208 - lux benchmark: strict <, the forming bar counted twice, the breakout bar counted in the final colour
+  ---
+  duration_ms: 0.190792
+  type: 'test'
+  ...
+# Subtest: engine: a box forms, breaks up and is followed; footprint models are missing without footprint, K-line models are not
+ok 209 - engine: a box forms, breaks up and is followed; footprint models are missing without footprint, K-line models are not
+  ---
+  duration_ms: 12.649958
+  type: 'test'
+  ...
+# Subtest: engine: prefix invariance — events up to bar k are the same whether or not later bars exist
+ok 210 - engine: prefix invariance — events up to bar k are the same whether or not later bars exist
+  ---
+  duration_ms: 21.391667
+  type: 'test'
+  ...
+# Subtest: engine: resuming from a JSON checkpoint gives exactly the same snapshots and events
+ok 211 - engine: resuming from a JSON checkpoint gives exactly the same snapshots and events
+  ---
+  duration_ms: 19.183917
+  type: 'test'
+  ...
+# Subtest: engine: with real-looking footprint, J0 has data, profile conserves volume, POC sits inside the box
+ok 212 - engine: with real-looking footprint, J0 has data, profile conserves volume, POC sits inside the box
+  ---
+  duration_ms: 10.057542
+  type: 'test'
+  ...
+# Subtest: config hash changes with any rule
+ok 213 - config hash changes with any rule
+  ---
+  duration_ms: 0.775083
+  type: 'test'
+  ...
+# Subtest: aggTrade: buyer-is-maker means taker SELL; duplicates are not counted twice; id gaps make a bar partial
+ok 214 - aggTrade: buyer-is-maker means taker SELL; duplicates are not counted twice; id gaps make a bar partial
+  ---
+  duration_ms: 0.431083
+  type: 'test'
+  ...
+# Subtest: backtest: a hand-computed 1x trade with fees, slippage on both sides and settled funding
+ok 215 - backtest: a hand-computed 1x trade with fees, slippage on both sides and settled funding
+  ---
+  duration_ms: 6.072542
+  type: 'test'
+  ...
+# Subtest: research: same engine, boxes and warnings add up, splits are chronological, trades never overlap per model
+ok 216 - research: same engine, boxes and warnings add up, splits are chronological, trades never overlap per model
+  ---
+  duration_ms: 65.887083
+  type: 'test'
+  ...
+# Subtest: replay: an old moment is rebuilt from the stored history and never sees what came after it
+ok 217 - replay: an old moment is rebuilt from the stored history and never sees what came after it
+  ---
+  duration_ms: 420.565917
+  type: 'test'
+  ...
+# Subtest: research: trades never overlap, pay the cost and are measured in ATR
+ok 218 - research: trades never overlap, pay the cost and are measured in ATR
+  ---
+  duration_ms: 1.470959
+  type: 'test'
+  ...
+# Subtest: research: BH adjustment
+ok 219 - research: BH adjustment
+  ---
+  duration_ms: 0.123334
+  type: 'test'
+  ...
+# Subtest: research: a rule only passes with a big, significant edge that BTC, ETH, both halves and the holdout agree on
+ok 220 - research: a rule only passes with a big, significant edge that BTC, ETH, both halves and the holdout agree on
+  ---
+  duration_ms: 0.171584
+  type: 'test'
+  ...
+# Subtest: research: random signals on random walks are almost never labelled (≤ 5%)
+ok 221 - research: random signals on random walks are almost never labelled (≤ 5%)
+  ---
+  duration_ms: 1400.440167
+  type: 'test'
+  ...
+# Subtest: families: a copy of an indicator added to its family changes nothing; raw counting would double it
+ok 222 - families: a copy of an indicator added to its family changes nothing; raw counting would double it
+  ---
+  duration_ms: 7.555125
+  type: 'test'
+  ...
+# Subtest: adds move the average, reductions keep it and close profit
+ok 223 - adds move the average, reductions keep it and close profit
+  ---
+  duration_ms: 0.997667
+  type: 'test'
+  ...
+# Subtest: profit at a price includes the closing fee
+ok 224 - profit at a price includes the closing fee
+  ---
+  duration_ms: 0.111083
+  type: 'test'
+  ...
+# Subtest: liquidation: isolated by leverage, cross by the account
+ok 225 - liquidation: isolated by leverage, cross by the account
+  ---
+  duration_ms: 0.094167
+  type: 'test'
+  ...
+# Subtest: funding settlements and cost
+ok 226 - funding settlements and cost
+  ---
+  duration_ms: 0.063209
+  type: 'test'
+  ...
+# Subtest: the add limit: budget, pyramid, losing side, liquidation
+ok 227 - the add limit: budget, pyramid, losing side, liquidation
+  ---
+  duration_ms: 0.599584
+  type: 'test'
+  ...
+# Subtest: the third add is the last
+ok 228 - the third add is the last
+  ---
+  duration_ms: 0.062417
+  type: 'test'
+  ...
+# Subtest: previews of an add and a reduction
+ok 229 - previews of an add and a reduction
+  ---
+  duration_ms: 0.220958
+  type: 'test'
+  ...
+# Subtest: cuts at the levels ahead, and the next add level
+ok 230 - cuts at the levels ahead, and the next add level
+  ---
+  duration_ms: 0.525542
+  type: 'test'
+  ...
+# Subtest: status: most urgent first
+ok 231 - status: most urgent first
+  ---
+  duration_ms: 20.415708
+  type: 'test'
+  ...
+# Subtest: quantities print with sensible decimals
+ok 232 - quantities print with sensible decimals
+  ---
+  duration_ms: 0.374917
+  type: 'test'
+  ...
+# Subtest: plan steps: the add first, then cuts sized on the bigger position
+ok 233 - plan steps: the add first, then cuts sized on the bigger position
+  ---
+  duration_ms: 0.247458
+  type: 'test'
+  ...
+# Subtest: the stop an add needs: break-even means beyond the new average
+ok 234 - the stop an add needs: break-even means beyond the new average
+  ---
+  duration_ms: 0.139834
+  type: 'test'
+  ...
+# Subtest: cleanBook keeps known coins, drops examples and bad fills, checks recipients
+ok 235 - cleanBook keeps known coins, drops examples and bad fills, checks recipients
+  ---
+  duration_ms: 1.2345
+  type: 'test'
+  ...
+# Subtest: the first round only records
+ok 236 - the first round only records
+  ---
+  duration_ms: 12.294375
+  type: 'test'
+  ...
+# Subtest: crossing a target and the stop getting close
+ok 237 - crossing a target and the stop getting close
+  ---
+  duration_ms: 1.223041
+  type: 'test'
+  ...
+# Subtest: an add after a 4-hour close beyond a level, once per bar
+ok 238 - an add after a 4-hour close beyond a level, once per bar
+  ---
+  duration_ms: 1.061916
+  type: 'test'
+  ...
+# Subtest: account risk over the line fires when it starts
+ok 239 - account risk over the line fires when it starts
+  ---
+  duration_ms: 3.614417
+  type: 'test'
+  ...
+# Subtest: mail text
+ok 240 - mail text
+  ---
+  duration_ms: 0.182459
+  type: 'test'
+  ...
+# Subtest: a holding that confirms adds on 1-hour closes reads those, and cleanBook keeps the choice
+ok 241 - a holding that confirms adds on 1-hour closes reads those, and cleanBook keeps the choice
+  ---
+  duration_ms: 0.379667
+  type: 'test'
+  ...
+# Subtest: the giveback alert: only when switched on, once per best price
+ok 242 - the giveback alert: only when switched on, once per best price
+  ---
+  duration_ms: 1.347542
+  type: 'test'
+  ...
+# Subtest: bold style: break-even budget, adds as big as the last fill
+ok 243 - bold style: break-even budget, adds as big as the last fill
+  ---
+  duration_ms: 0.752375
+  type: 'test'
+  ...
+# Subtest: aggressive style: the per-trade risk as the budget even when the account rolls break-even
+ok 244 - aggressive style: the per-trade risk as the budget even when the account rolls break-even
+  ---
+  duration_ms: 0.39475
+  type: 'test'
+  ...
+# Subtest: the account's real leverage no longer caps adds; an old noLevCap flag still loads and is ignored
+ok 245 - the account's real leverage no longer caps adds; an old noLevCap flag still loads and is ignored
+  ---
+  duration_ms: 0.212958
+  type: 'test'
+  ...
+# Subtest: cut modes: the default decides at the 4-hour close, touch cuts at the price, none never cuts
+ok 246 - cut modes: the default decides at the 4-hour close, touch cuts at the price, none never cuts
+  ---
+  duration_ms: 2.2615
+  type: 'test'
+  ...
+# Subtest: levelSource names a level's methods and timeframes
+ok 247 - levelSource names a level's methods and timeframes
+  ---
+  duration_ms: 0.9135
+  type: 'test'
+  ...
+# Subtest: break-even: the price with fees, the first level past it, an alert at the close that stands beyond it
+ok 248 - break-even: the price with fees, the first level past it, an alert at the close that stands beyond it
+  ---
+  duration_ms: 4.20475
+  type: 'test'
+  ...
+# Subtest: E31g probe: adds as big as the probe, two of them, overriding the style
+ok 249 - E31g probe: adds as big as the probe, two of them, overriding the style
+  ---
+  duration_ms: 0.210292
+  type: 'test'
+  ...
+# Subtest: E31g add stops: the broken level less the buffer, kept by cleanBook, an alert when one is crossed
+ok 250 - E31g add stops: the broken level less the buffer, kept by cleanBook, an alert when one is crossed
+  ---
+  duration_ms: 0.615792
+  type: 'test'
+  ...
+# Subtest: BTC: uncapped first closed-hour wick and new-high engulf without a 4h downturn
+ok 251 - BTC: uncapped first closed-hour wick and new-high engulf without a 4h downturn
+  ---
+  duration_ms: 15.092833
+  type: 'test'
+  ...
+# Subtest: BTC: intrabar wick vanishes; both shapes on one closed candle generate one event
+ok 252 - BTC: intrabar wick vanishes; both shapes on one closed candle generate one event
+  ---
+  duration_ms: 0.307791
+  type: 'test'
+  ...
+# Subtest: BTC: falling away from prior high is silent; a separate retest can notify again
+ok 253 - BTC: falling away from prior high is silent; a separate retest can notify again
+  ---
+  duration_ms: 0.269417
+  type: 'test'
+  ...
+# Subtest: BTC: a confirmed low near 51k changes the meaning of a 69k shape
+ok 254 - BTC: a confirmed low near 51k changes the meaning of a 69k shape
+  ---
+  duration_ms: 0.457583
+  type: 'test'
+  ...
+# Subtest: UTC aggregation skips incomplete buckets and never consumes future daily/weekly bars
+ok 255 - UTC aggregation skips incomplete buckets and never consumes future daily/weekly bars
+  ---
+  duration_ms: 0.880208
+  type: 'test'
+  ...
+# Subtest: BTC: hourly rejection during intact 4h uptrend, then stop watching after structural failure
+ok 256 - BTC: hourly rejection during intact 4h uptrend, then stop watching after structural failure
+  ---
+  duration_ms: 1.826125
+  type: 'test'
+  ...
+# Subtest: live preview uses the developing hour, suppresses gaps and stale bars, and clears a disappearing wick
+ok 257 - live preview uses the developing hour, suppresses gaps and stale bars, and clears a disappearing wick
+  ---
+  duration_ms: 1.453625
+  type: 'test'
+  ...
+# Subtest: hourly delivery retries missing closes and failed mail, and claims concurrent rounds once
+ok 258 - hourly delivery retries missing closes and failed mail, and claims concurrent rounds once
+  ---
+  duration_ms: 36.988875
+  type: 'test'
+  ...
+# [error] [datasource] 所有数据源都失败，使用本地存储的 K 线：BTC 1h {"errors":["binance-futures: HTTP 451","okx-swap: HTTP 503","binance-spot: HTTP 503"],"series":"binance-futures","lastBar":"2026-12-04T19:00:00.000Z"}
+# Subtest: migration: an old database keeps its candles, labelled as Binance spot
+ok 259 - migration: an old database keeps its candles, labelled as Binance spot
+  ---
+  duration_ms: 5.290042
+  type: 'test'
+  ...
+# Subtest: migration 10: taker volume is an empty column; old rows and an older release's inserts keep working
+ok 260 - migration 10: taker volume is an empty column; old rows and an older release's inserts keep working
+  ---
+  duration_ms: 1.125083
+  type: 'test'
+  ...
+# Subtest: sources: perpetuals first; a fallback is stored as its own series and never mixed in
+ok 261 - sources: perpetuals first; a fallback is stored as its own series and never mixed in
+  ---
+  duration_ms: 33.77175
+  type: 'test'
+  ...
+# Subtest: retention: fallback series keep only about the analysis window
+ok 262 - retention: fallback series keep only about the analysis window
+  ---
+  duration_ms: 39.324292
+  type: 'test'
+  ...
+# Subtest: perp: funding and open-interest history, and the live snapshot with an OKX fallback
+ok 263 - perp: funding and open-interest history, and the live snapshot with an OKX fallback
+  ---
+  duration_ms: 5.73325
+  type: 'test'
+  ...
+# Subtest: expanding percentile: equals the plain count of earlier values ≤ today, skips nulls, needs the minimum history
+ok 264 - expanding percentile: equals the plain count of earlier values ≤ today, skips nulls, needs the minimum history
+  ---
+  duration_ms: 12.064459
+  type: 'test'
+  ...
+# Subtest: rulers: Mayer and 200-week average math; truncating the series changes nothing before the cut
+ok 265 - rulers: Mayer and 200-week average math; truncating the series changes nothing before the cut
+  ---
+  duration_ms: 17.36
+  type: 'test'
+  ...
+# Subtest: spotNow: low lines, their prices and the last episode; 52-week high
+ok 266 - spotNow: low lines, their prices and the last episode; 52-week high
+  ---
+  duration_ms: 5.993875
+  type: 'test'
+  ...
+# Subtest: episodes: days in a zone within 90 days are one episode; the verdict never claims an edge
+ok 267 - episodes: days in a zone within 90 days are one episode; the verdict never claims an edge
+  ---
+  duration_ms: 5.624708
+  type: 'test'
+  ...
+# Subtest: capZonePrices and the planner's reference prices
+ok 268 - capZonePrices and the planner's reference prices
+  ---
+  duration_ms: 7.086125
+  type: 'test'
+  ...
+# Subtest: Fear & Greed block: Chinese band, a week and a month ago
+ok 269 - Fear & Greed block: Chinese band, a week and a month ago
+  ---
+  duration_ms: 0.5665
+  type: 'test'
+  ...
+# Subtest: ladder: levels from head to floor, pyramid 15/20/25/40 for four levels, cumulative cost
+ok 270 - ladder: levels from head to floor, pyramid 15/20/25/40 for four levels, cumulative cost
+  ---
+  duration_ms: 0.748875
+  type: 'test'
+  ...
+# Subtest: scenarios: the user's example (4 万 U, 75k/65k/55k/45k pyramid) — a crash to 40k gets 0.7405 BTC before fees
+ok 271 - scenarios: the user's example (4 万 U, 75k/65k/55k/45k pyramid) — a crash to 40k gets 0.7405 BTC before fees
+  ---
+  duration_ms: 1.379959
+  type: 'test'
+  ...
+# Subtest: replay: a flat market gives every scheme the same coins; anti-FOMO buys on a steady rise
+ok 272 - replay: a flat market gives every scheme the same coins; anti-FOMO buys on a steady rise
+  ---
+  duration_ms: 44.173167
+  type: 'test'
+  ...
+# Subtest: opinion zones: validation and a safe fallback
+ok 273 - opinion zones: validation and a safe fallback
+  ---
+  duration_ms: 0.645458
+  type: 'test'
+  ...
+# Subtest: migration 12: the spot table on a fresh database and on a v11 one
+ok 274 - migration 12: the spot table on a fresh database and on a v11 one
+  ---
+  duration_ms: 6.466042
+  type: 'test'
+  ...
+# Subtest: sync: Coin Metrics pages and Fear & Greed upsert their own columns; a failing source does not block the other
+ok 275 - sync: Coin Metrics pages and Fear & Greed upsert their own columns; a failing source does not block the other
+  ---
+  duration_ms: 27.992666
+  type: 'test'
+  ...
+# Subtest: bottom list: weekly RSI on every 7th close, Pi Cycle, and episodes of the first half-lit day per cycle
+ok 276 - bottom list: weekly RSI on every 7th close, Pi Cycle, and episodes of the first half-lit day per cycle
+  ---
+  duration_ms: 18.028
+  type: 'test'
+  ...
+# Subtest: quietRanks is quietStats().rank
+ok 277 - quietRanks is quietStats().rank
+  ---
+  duration_ms: 10.353375
+  type: 'test'
+  ...
+# Subtest: squeezeAt: shows after a quiet week, only BTC / ETH, not when vol is normal
+ok 278 - squeezeAt: shows after a quiet week, only BTC / ETH, not when vol is normal
+  ---
+  duration_ms: 5.246041
+  type: 'test'
+  ...
+# Subtest: squeeze text: says it is not a breakout signal, no forbidden phrases
+ok 279 - squeeze text: says it is not a breakout signal, no forbidden phrases
+  ---
+  duration_ms: 0.495917
+  type: 'test'
+  ...
+# Subtest: stableView：30 天变化、排位、同方向的币
+ok 280 - stableView：30 天变化、排位、同方向的币
+  ---
+  duration_ms: 19.303625
+  type: 'test'
+  ...
+# Subtest: stableView：过期、不够 30 天、缺 30 天前那天都返回 null
+ok 281 - stableView：过期、不够 30 天、缺 30 天前那天都返回 null
+  ---
+  duration_ms: 1.03325
+  type: 'test'
+  ...
+# Subtest: 排位文案和研究结论不说预测性的话
+ok 282 - 排位文案和研究结论不说预测性的话
+  ---
+  duration_ms: 0.189917
+  type: 'test'
+  ...
+# Subtest: 解析 DefiLlama 返回
+ok 283 - 解析 DefiLlama 返回
+  ---
+  duration_ms: 0.664333
+  type: 'test'
+  ...
+# Subtest: structure: higher highs and higher lows read as an uptrend, protected by the last higher low
+ok 284 - structure: higher highs and higher lows read as an uptrend, protected by the last higher low
+  ---
+  duration_ms: 1.210042
+  type: 'test'
+  ...
+# Subtest: structure: only closes count; 0.1 ATR beyond the protective low is pierced, 0.8 ATR is broken
+ok 285 - structure: only closes count; 0.1 ATR beyond the protective low is pierced, 0.8 ATR is broken
+  ---
+  duration_ms: 1.423084
+  type: 'test'
+  ...
+# Subtest: structure: a single wide bar never makes a high and a low at once
+ok 286 - structure: a single wide bar never makes a high and a low at once
+  ---
+  duration_ms: 0.350667
+  type: 'test'
+  ...
+# Subtest: structure: what is known at a bar never changes when later bars arrive
+ok 287 - structure: what is known at a bar never changes when later bars arrive
+  ---
+  duration_ms: 3.243792
+  type: 'test'
+  ...
+# Subtest: sma / ema basics
+ok 288 - sma / ema basics
+  ---
+  duration_ms: 1.035125
+  type: 'test'
+  ...
+# Subtest: rsi is 100 for a straight rally
+ok 289 - rsi is 100 for a straight rally
+  ---
+  duration_ms: 0.189458
+  type: 'test'
+  ...
+# Subtest: TD buy setup counts nine consecutive lower closes after a price flip
+ok 290 - TD buy setup counts nine consecutive lower closes after a price flip
+  ---
+  duration_ms: 0.565625
+  type: 'test'
+  ...
+# Subtest: TD setup is interrupted when a close fails the comparison
+ok 291 - TD setup is interrupted when a close fails the comparison
+  ---
+  duration_ms: 0.064541
+  type: 'test'
+  ...
+# Subtest: zigzag alternates highs and lows
+ok 292 - zigzag alternates highs and lows
+  ---
+  duration_ms: 0.24325
+  type: 'test'
+  ...
+# Subtest: clusterLevels merges nearby candidates and splits sides
+ok 293 - clusterLevels merges nearby candidates and splits sides
+  ---
+  duration_ms: 0.298375
+  type: 'test'
+  ...
+# Subtest: forwardStats compares against the base rate
+ok 294 - forwardStats compares against the base rate
+  ---
+  duration_ms: 0.279708
+  type: 'test'
+  ...
+# Subtest: params: defaults resolve, overrides clamp, invalid values rejected
+ok 295 - params: defaults resolve, overrides clamp, invalid values rejected
+  ---
+  duration_ms: 0.512833
+  type: 'test'
+  ...
+# Subtest: TD honours a custom setup length
+ok 296 - TD honours a custom setup length
+  ---
+  duration_ms: 0.264959
+  type: 'test'
+  ...
+# Subtest: tdBrief: 12/13 countdown reads as 'went on long', with the cancel level and next-close condition
+ok 297 - tdBrief: 12/13 countdown reads as 'went on long', with the cancel level and next-close condition
+  ---
+  duration_ms: 16.410083
+  type: 'test'
+  ...
+# Subtest: tdBrief: failed 13 on another timeframe shows up in the review; mixed sides are called out
+ok 298 - tdBrief: failed 13 on another timeframe shows up in the review; mixed sides are called out
+  ---
+  duration_ms: 0.269959
+  type: 'test'
+  ...
+# Subtest: tdBrief: research sentence only claims what the labels say
+ok 299 - tdBrief: research sentence only claims what the labels say
+  ---
+  duration_ms: 0.167917
+  type: 'test'
+  ...
+# Subtest: forbiddenPhrase catches price calls but lets negations and descriptions through
+ok 300 - forbiddenPhrase catches price calls but lets negations and descriptions through
+  ---
+  duration_ms: 0.23275
+  type: 'test'
+  ...
+# Subtest: tdDetailOf matches the engine on a synthetic run (9 then a running countdown)
+ok 301 - tdDetailOf matches the engine on a synthetic run (9 then a running countdown)
+  ---
+  duration_ms: 0.716083
+  type: 'test'
+  ...
+# Subtest: AI answers wrapped in a code fence or reshaped by a proxy are still read
+ok 302 - AI answers wrapped in a code fence or reshaped by a proxy are still read
+  ---
+  duration_ms: 227.419459
+  type: 'test'
+  ...
+# Subtest: classic cancellation reproduces another site's countdown marks on the same 499 daily bars; the default rule differs in 4
+ok 303 - classic cancellation reproduces another site's countdown marks on the same 499 daily bars; the default rule differs in 4
+  ---
+  duration_ms: 1.158333
+  type: 'test'
+  ...
+# Subtest: a fresh 13 meeting a larger timeframe's running count quotes E25 instead of calling it a relay
+ok 304 - a fresh 13 meeting a larger timeframe's running count quotes E25 instead of calling it a relay
+  ---
+  duration_ms: 0.268834
+  type: 'test'
+  ...
+# Subtest: bigTrendOf: a direction only when the week and the day agree
+ok 305 - bigTrendOf: a direction only when the week and the day agree
+  ---
+  duration_ms: 7.632958
+  type: 'test'
+  ...
+# Subtest: relation: with, against, neutral
+ok 306 - relation: with, against, neutral
+  ---
+  duration_ms: 0.135208
+  type: 'test'
+  ...
+# Subtest: firstHit: stop first, target first, a bar touching both counts as the stop, nothing yet
+ok 307 - firstHit: stop first, target first, a bar touching both counts as the stop, nothing yet
+  ---
+  duration_ms: 0.303958
+  type: 'test'
+  ...
+# Subtest: changesOf: every change after the first value, skipping missing values
+ok 308 - changesOf: every change after the first value, skipping missing values
+  ---
+  duration_ms: 0.249083
+  type: 'test'
+  ...
+# Subtest: parseBj / parseStep: Beijing time unless a zone is given
+ok 309 - parseBj / parseStep: Beijing time unless a zone is given
+  ---
+  duration_ms: 0.273417
+  type: 'test'
+  ...
+# Subtest: plan replay: the trend map and plans at an old moment never see what came after it
+ok 310 - plan replay: the trend map and plans at an old moment never see what came after it
+  ---
+  duration_ms: 153.274833
+  type: 'test'
+  ...
+# Subtest: plan page: research on near stops and defended levels reaches the plans, worded from the verdicts
+ok 311 - plan page: research on near stops and defended levels reaches the plans, worded from the verdicts
+  ---
+  duration_ms: 408.187709
+  type: 'test'
+  ...
+# Subtest: plan page: the conclusion follows the verdict
+ok 312 - plan page: the conclusion follows the verdict
+  ---
+  duration_ms: 0.114416
+  type: 'test'
+  ...
+# Subtest: plans: a waiting plan hangs its stop below a new low that is not a confirmed swing yet
+ok 313 - plans: a waiting plan hangs its stop below a new low that is not a confirmed swing yet
+  ---
+  duration_ms: 0.515083
+  type: 'test'
+  ...
+# Subtest: plans: a triggered plan whose stop a later wick reached is no longer shown as triggered
+ok 314 - plans: a triggered plan whose stop a later wick reached is no longer shown as triggered
+  ---
+  duration_ms: 0.757459
+  type: 'test'
+  ...
+# Subtest: research: one position at a time, so the trades of a rule never overlap
+ok 315 - research: one position at a time, so the trades of a rule never overlap
+  ---
+  duration_ms: 0.198416
+  type: 'test'
+  ...
+# Subtest: rate limit: fixed window per bucket and IP
+ok 316 - rate limit: fixed window per bucket and IP
+  ---
+  duration_ms: 3.760417
+  type: 'test'
+  ...
+# Subtest: forwardStats: overlapping signals count once and the cost is deducted
+ok 317 - forwardStats: overlapping signals count once and the cost is deducted
+  ---
+  duration_ms: 3.02025
+  type: 'test'
+  ...
+# Subtest: wilson interval contains the point estimate and narrows with samples
+ok 318 - wilson interval contains the point estimate and narrows with samples
+  ---
+  duration_ms: 0.169834
+  type: 'test'
+  ...
+# Subtest: labelStats: random signals on random walks are rarely called strong or adverse
+ok 319 - labelStats: random signals on random walks are rarely called strong or adverse
+  ---
+  duration_ms: 192.46075
+  type: 'test'
+  ...
+# Subtest: labelStats: a genuinely good signal still gets through
+ok 320 - labelStats: a genuinely good signal still gets through
+  ---
+  duration_ms: 1.932125
+  type: 'test'
+  ...
+# Subtest: risk: buffer and noise curve interpolate, defaults without calibration
+ok 321 - risk: buffer and noise curve interpolate, defaults without calibration
+  ---
+  duration_ms: 0.274917
+  type: 'test'
+  ...
+# Subtest: risk: structural anchors are intact swing lows below price, nearest first
+ok 322 - risk: structural anchors are intact swing lows below price, nearest first
+  ---
+  duration_ms: 0.589208
+  type: 'test'
+  ...
+# Subtest: rate limit: IPv6 addresses in one /64 share a window; windows expire on their own length
+ok 323 - rate limit: IPv6 addresses in one /64 share a window; windows expire on their own length
+  ---
+  duration_ms: 0.339458
+  type: 'test'
+  ...
+# Subtest: closedThrough: bars count as closed only up to the fetch time; stored data never closes its last bar
+ok 324 - closedThrough: bars count as closed only up to the fetch time; stored data never closes its last bar
+  ---
+  duration_ms: 23.011125
+  type: 'test'
+  ...
+# Subtest: turn: a higher low made after the extreme, then a close beyond the last swing high
+ok 325 - turn: a higher low made after the extreme, then a close beyond the last swing high
+  ---
+  duration_ms: 0.70825
+  type: 'test'
+  ...
+# Subtest: 15-minute turn: catching the touch, against waiting for the higher low and the close above the bounce
+ok 326 - 15-minute turn: catching the touch, against waiting for the higher low and the close above the bounce
+  ---
+  duration_ms: 2.400625
+  type: 'test'
+  ...
+# Subtest: no lookahead: the C trigger ignores the bars after it, the level list the bars after its moment
+ok 327 - no lookahead: the C trigger ignores the bars after it, the level list the bars after its moment
+  ---
+  duration_ms: 26.644625
+  type: 'test'
+  ...
+# Subtest: levels: merged within 0.25 ATR, the preferred kind kept; only those price came down to
+ok 328 - levels: merged within 0.25 ATR, the preferred kind kept; only those price came down to
+  ---
+  duration_ms: 0.420375
+  type: 'test'
+  ...
+# Subtest: previous day: the last complete UTC day, at 00:00 too
+ok 329 - previous day: the last complete UTC day, at 00:00 too
+  ---
+  duration_ms: 1.927167
+  type: 'test'
+  ...
+# Subtest: previous day / week / month: walking back gives the forward scan's answer, gaps included
+ok 330 - previous day / week / month: walking back gives the forward scan's answer, gaps included
+  ---
+  duration_ms: 1370.728
+  type: 'test'
+  ...
+# [error] [datasource] 所有数据源都失败：SOL 1w {"error":"binance-futures: HTTP 503; okx-swap: HTTP 503; binance-spot: HTTP 503"}
+# [error] [datasource] 所有数据源都失败：SOL 1w {"error":"binance-futures: HTTP 503; okx-swap: HTTP 503; binance-spot: HTTP 503"}
+# [error] [datasource] 所有数据源都失败：SOL 1w {"error":"binance-futures: HTTP 503; okx-swap: HTTP 503; binance-spot: HTTP 503"}
+# [error] [datasource] 所有数据源都失败：SOL 1w {"error":"binance-futures: HTTP 503; okx-swap: HTTP 503; binance-spot: HTTP 503"}
+# [error] [datasource] 所有数据源都失败：SOL 1w {"error":"binance-futures: HTTP 503; okx-swap: HTTP 503; binance-spot: HTTP 503"}
+# [error] [datasource] 所有数据源都失败：SOL 1w {"error":"binance-futures: HTTP 503; okx-swap: HTTP 503; binance-spot: HTTP 503"}
+# [error] [datasource] 所有数据源都失败：SOL 1w {"error":"binance-futures: HTTP 503; okx-swap: HTTP 503; binance-spot: HTTP 503"}
+# [error] [datasource] 所有数据源都失败：SOL 1w {"error":"binance-futures: HTTP 503; okx-swap: HTTP 503; binance-spot: HTTP 503"}
+# Subtest: watch report: the four entries, the paired comparisons, the signs and the 24-hour moves
+ok 331 - watch report: the four entries, the paired comparisons, the signs and the 24-hour moves
+  ---
+  duration_ms: 186.743792
+  type: 'test'
+  ...
+# Subtest: watch: near, touched and still falling, a new lower low, the turn, then the turn undone
+ok 332 - watch: near, touched and still falling, a new lower low, the turn, then the turn undone
+  ---
+  duration_ms: 1.707
+  type: 'test'
+  ...
+# Subtest: watch: no lookahead; bars after the moment (or one still forming) change nothing
+ok 333 - watch: no lookahead; bars after the moment (or one still forming) change nothing
+  ---
+  duration_ms: 1.813417
+  type: 'test'
+  ...
+# Subtest: watch: an event ends when the window passes, or once price is 3 ATR above the level
+ok 334 - watch: an event ends when the window passes, or once price is 3 ATR above the level
+  ---
+  duration_ms: 1.630583
+  type: 'test'
+  ...
+# Subtest: watch page: a replay never sees what came after its moment; the research is worded from the verdicts
+ok 335 - watch page: a replay never sees what came after its moment; the research is worded from the verdicts
+  ---
+  duration_ms: 299.952625
+  type: 'test'
+  ...
+# Subtest: watch alerts: a fresh turn is news once; a turn undone and made again is a new one
+ok 336 - watch alerts: a fresh turn is news once; a turn undone and made again is a new one
+  ---
+  duration_ms: 0.625208
+  type: 'test'
+  ...
+# Subtest: watch alerts: one mail for every coin of the close, with entry, stop and size
+ok 337 - watch alerts: one mail for every coin of the close, with entry, stop and size
+  ---
+  duration_ms: 15.965291
+  type: 'test'
+  ...
+# Subtest: watch alerts: settings are checked before saving
+ok 338 - watch alerts: settings are checked before saving
+  ---
+  duration_ms: 1.018709
+  type: 'test'
+  ...
+# Subtest: weekLine: null under the length, then side, run length and distance
+ok 339 - weekLine: null under the length, then side, run length and distance
+  ---
+  duration_ms: 0.503792
+  type: 'test'
+  ...
+# Subtest: weekLine: a run that reaches the start of the history is a lower bound
+ok 340 - weekLine: a run that reaches the start of the history is a lower bound
+  ---
+  duration_ms: 0.12325
+  type: 'test'
+  ...
+# Subtest: weeklyCloses: every 7th close back from the latest, oldest first
+ok 341 - weeklyCloses: every 7th close back from the latest, oldest first
+  ---
+  duration_ms: 0.337625
+  type: 'test'
+  ...
+1..341
+# tests 341
+# suites 0
+# pass 341
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 4833.238375

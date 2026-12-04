@@ -1,9 +1,11 @@
-import type { Rank, Share, Bar, Flow, Observation } from "./types.ts";
+import type { Rank, Share, Bar, Flow, Observation, Funding } from "./types.ts";
+import { RULES } from "./rules.ts";
 export const emptyRank = (): Rank => ({
   value: null,
   n: 0,
   spanHours: 0,
   coverage: 0,
+  median: null,
 });
 export function shares(
   r: number | null,
@@ -38,6 +40,18 @@ export function shares(
     : null;
 }
 export const pp = (a: number, b: number) => (a - b) * 100;
+
+/**
+ * One rule for "when could this have been known". Archive rows carry an estimated publication delay,
+ * REST rows carry the actual receipt time. Every reader must use these three, never its own formula.
+ */
+export const metricAvailableAt = (o: Observation, delay: number = RULES.delay) =>
+  o.availability === "estimated" ? o.t + delay : o.availableAt;
+export const barAvailableAt = (b: Bar, delay: number = RULES.delay) =>
+  b.availability === "estimated" ? b.t + RULES.hour + delay : b.availableAt;
+export const fundingAvailableAt = (f: Funding, delay: number = RULES.delay) =>
+  f.availability === "estimated" ? f.t + delay : f.availableAt;
+
 export function fundingCost(
   rate: number,
   interval: number | null,
@@ -48,6 +62,16 @@ export function fundingCost(
     cost: notional * rate,
     daily: interval && interval > 0 ? (notional * rate * 24) / interval : null,
   };
+}
+/** Same settled cost expressed as a share of the margin behind the position (display only). */
+export function marginCost(
+  rate: number,
+  interval: number | null,
+  leverage: number,
+  notional = 10000,
+) {
+  const c = fundingCost(rate, interval, notional);
+  return c.daily == null || !(leverage > 0) ? null : c.daily / (notional / leverage);
 }
 /** Deterministic selection avoids sorting 720 values twice for every replay hour. */
 export function median(values: number[]) {
@@ -122,14 +146,18 @@ export function rollingRanks(
     const span = Math.min(i, hours),
       n = sorted.length,
       v = values[i];
+    const usable = span >= minHours && n >= span * coverage;
     out.push({
       value:
-        v != null && span >= minHours && n >= span * coverage
-          ? (lower(sorted, v) + upper(sorted, v)) / (2 * n)
-          : null,
+        v != null && usable ? (lower(sorted, v) + upper(sorted, v)) / (2 * n) : null,
       n,
       spanHours: span,
       coverage: span ? n / span : 0,
+      median: usable
+        ? n % 2
+          ? sorted[n >> 1]
+          : (sorted[(n >> 1) - 1] + sorted[n >> 1]) / 2
+        : null,
     });
   }
   return out;

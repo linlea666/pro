@@ -1,0 +1,143 @@
+{
+  "base": "http://localhost:3102",
+  "measuredAt": "2026-12-04T19:33:50.654Z",
+  "note": "本机实测，机器同时有其它进程占用内存与交换区；数值只作记录，不是门槛",
+  "serverRssMB": 267.6,
+  "checks": [
+    {
+      "query": "coin=ETH",
+      "status": 400,
+      "body": {
+        "status": "unsupported",
+        "error": "unsupported: 仅支持 BTC / 1h"
+      }
+    },
+    {
+      "query": "tf=15m",
+      "status": 400,
+      "body": {
+        "status": "unsupported",
+        "error": "unsupported: 仅支持 BTC / 1h"
+      }
+    },
+    {
+      "query": "asOf=9999999999999",
+      "status": 400,
+      "body": {
+        "status": "unsupported",
+        "error": "invalid asOf: Unix seconds, no future"
+      }
+    },
+    {
+      "query": "days=10000",
+      "status": 400,
+      "body": {
+        "status": "unsupported",
+        "error": "invalid days: 1/7/30/90"
+      }
+    },
+    {
+      "query": "limit=99999",
+      "status": 400,
+      "body": {
+        "status": "unsupported",
+        "error": "invalid limit: 1..2160"
+      }
+    },
+    {
+      "kind": "live",
+      "round": 1,
+      "status": 200,
+      "ms": 2925.7675,
+      "engineFrom": "table",
+      "inputHash": "de814ee1c8189754063e590dc04e6354a7e6c6454fbc32fae2dada5b49b3edb7",
+      "realtime": {
+        "price": null,
+        "change24": null,
+        "at": null,
+        "source": "binance-futures",
+        "reason": "即时价格暂不可用（HTTP 451）；下方为最后已确认收盘价"
+      }
+    },
+    {
+      "kind": "live",
+      "round": 2,
+      "status": 200,
+      "ms": 300.50095899999997,
+      "engineFrom": "table",
+      "inputHash": "de814ee1c8189754063e590dc04e6354a7e6c6454fbc32fae2dada5b49b3edb7",
+      "realtime": {
+        "price": null,
+        "change24": null,
+        "at": null,
+        "source": "binance-futures",
+        "reason": "即时价格暂不可用（HTTP 451）；下方为最后已确认收盘价"
+      }
+    },
+    {
+      "kind": "live",
+      "round": 3,
+      "status": 200,
+      "ms": 300.15774999999985,
+      "engineFrom": "table",
+      "inputHash": "de814ee1c8189754063e590dc04e6354a7e6c6454fbc32fae2dada5b49b3edb7",
+      "realtime": {
+        "price": null,
+        "change24": null,
+        "at": null,
+        "source": "binance-futures",
+        "reason": "即时价格暂不可用（HTTP 451）；下方为最后已确认收盘价"
+      }
+    },
+    {
+      "kind": "replay",
+      "outcome": 0,
+      "status": 200,
+      "ms": 4748.479082999999,
+      "hash": "f66019a51a5cebe28557fba0a96843b4c453500bf00af84f4eb13ed848d4a506",
+      "containsFuture": false
+    },
+    {
+      "kind": "replay",
+      "outcome": 1,
+      "status": 200,
+      "ms": 9.789874999998574,
+      "hash": "f66019a51a5cebe28557fba0a96843b4c453500bf00af84f4eb13ed848d4a506",
+      "containsFuture": true
+    },
+    {
+      "kind": "replay",
+      "outcome": 0,
+      "status": 200,
+      "ms": 5.4837920000009035,
+      "hash": "f66019a51a5cebe28557fba0a96843b4c453500bf00af84f4eb13ed848d4a506",
+      "containsFuture": false
+    },
+    {
+      "rateLimit": [
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        429,
+        429,
+        429,
+        429,
+        429,
+        429,
+        429,
+        429,
+        429,
+        429,
+        429,
+        429,
+        429
+      ]
+    }
+  ]
+}

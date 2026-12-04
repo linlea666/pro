@@ -1,0 +1,1 @@
+{"checks":"100总体 / 30 holdout / q<.05（全部族与主假设族）/ 对照差为正且更保守区间下界>0 / 相邻子期 / 稳健性 / 数据版本一致 / 前瞻","retrospectivePassed":0,"forwardPassed":0,"dataVersionMismatch":false,"delay60":"所有账户过期；可交易性未知，不因缺数据放宽有效期","costs":"每个row.costSensitivity保留低/默认/高往返成本，尚未使用真实成交与结算标记价账单"}

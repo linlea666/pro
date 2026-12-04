@@ -19,6 +19,9 @@ import {
   fundingCost,
   lower,
   upper,
+  metricAvailableAt,
+  barAvailableAt,
+  fundingAvailableAt,
 } from "./math.ts";
 import { background, local } from "./regime.ts";
 const H = 3600;
@@ -74,8 +77,7 @@ export function computeFrames(
     }
     for (let i = lo - 1; i >= 0 && ageAt - rows[i].t <= maxAge; i--) {
       const r = rows[i],
-        available =
-          r.availability === "estimated" ? r.t + delay : r.availableAt;
+        available = metricAvailableAt(r, delay);
       if (available <= asOf) return { ...r, availableAt: available };
     }
     return null;
@@ -98,10 +100,7 @@ export function computeFrames(
     s = bars(input.spot, "binance-spot");
   const get = (m: Map<number, Bar>, t: number, asOf: number) => {
     const b = m.get(t);
-    return b &&
-      (b.availability === "estimated" ? b.t + H + delay : b.availableAt) <= asOf
-      ? b
-      : null;
+    return b && barAvailableAt(b, delay) <= asOf ? b : null;
   };
   const window = (m: Map<number, Bar>, end: number, h: number, asOf: number) =>
     Array.from({ length: h }, (_, i) => get(m, end - (h - i) * H, asOf)).filter(
@@ -161,6 +160,7 @@ export function computeFrames(
           rank: emptyRank(),
           at: r?.t ?? null,
           availableAt: r?.availableAt ?? null,
+          origin: r?.origin ?? null,
         },
         r,
       ];
@@ -183,7 +183,7 @@ export function computeFrames(
     let funding: Frame["funding"] = null;
     for (let i = settlements.length - 1; i >= 0; i--) {
       const f = settlements[i],
-        avail = f.availability === "estimated" ? f.t + delay : f.availableAt;
+        avail = fundingAvailableAt(f, delay);
       if (f.t <= t && avail <= asOf) {
         if (t - f.t <= Math.max(8, f.intervalHours ?? 8) * H) {
           const past = settlements
@@ -216,6 +216,11 @@ export function computeFrames(
               n: vals.length,
               spanHours: span,
               coverage: expected,
+              median: vals.length
+                ? vals.length % 2
+                  ? vals[vals.length >> 1]
+                  : (vals[(vals.length >> 1) - 1] + vals[vals.length >> 1]) / 2
+                : null,
             },
           };
         }
@@ -231,6 +236,17 @@ export function computeFrames(
     const high24 =
         prev24.length === 24 ? Math.max(...prev24.map((b) => b.h)) : null,
       low24 = prev24.length === 24 ? Math.min(...prev24.map((b) => b.l)) : null;
+    const chg24 = oiChange(oi, old(24), t - 24 * H);
+    const quadrant: Frame["quadrant"] =
+      z24 != null && chg24 != null && z24 !== 0 && chg24 !== 0
+        ? z24 > 0
+          ? chg24 > 0
+            ? "priceUpOiUp"
+            : "priceUpOiDown"
+          : chg24 > 0
+            ? "priceDownOiUp"
+            : "priceDownOiDown"
+        : null;
     if (!close) missing.push({ feature: "price", reason: "missing" });
     if (!sigma)
       missing.push({ feature: "volatility", reason: "insufficientHistory" });
@@ -261,10 +277,11 @@ export function computeFrames(
         value: oi?.value ?? null,
         before24: old(24)?.value ?? null,
         change4: oiChange(oi, old(4), t - 4 * H),
-        change24: oiChange(oi, old(24), t - 24 * H),
+        change24: chg24,
         change168: oiChange(oi, old(168), t - 168 * H),
         rank: emptyRank(),
         at: oi?.t ?? null,
+        origin: oi?.origin ?? null,
       },
       perpFlow,
       spotFlow,
@@ -274,6 +291,14 @@ export function computeFrames(
       sweepLow: close && low != null ? close.l < low && close.c >= low : null,
       sweepHigh:
         close && high != null ? close.h > high && close.c <= high : null,
+      sweepLowLevel:
+        close && low != null && close.l < low && close.c >= low
+          ? close.l
+          : null,
+      sweepHighLevel:
+        close && high != null && close.h > high && close.c <= high
+          ? close.h
+          : null,
       breakUp:
         close && prev && high24 != null
           ? close.c > high24 && prev.c > high24
@@ -285,6 +310,7 @@ export function computeFrames(
       recentDown: false,
       recentUp: false,
       crowdHours: 0,
+      quadrant,
       missing,
     });
     obs.push({ all: ar, topAccount: tr, topPosition: pr });
