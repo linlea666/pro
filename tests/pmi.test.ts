@@ -1100,3 +1100,71 @@ test("T14 bars-only and funding-only reads match the raw bundle", () => {
     raw.perp.length > 0 && raw.spot.length > 0 && raw.funding.length > 0,
   );
 });
+test("T15 an archive bar replaces a REST bar that arrived first", () => {
+  const d = getDb(),
+    t = Math.floor(1_650_000_000 / 3600) * 3600,
+    revisions = () =>
+      (
+        d.prepare("SELECT COUNT(*) n FROM pmi_revisions").get() as { n: number }
+      ).n;
+  const rest: Bar = {
+    ...bar(t),
+    availableAt: t + 10_800,
+    availability: "received",
+    rawRef: "rest:klines",
+  };
+  assert.equal(storeBars([rest]), 1);
+  // The hour closed at t+3600 and the frame is decided 15 minutes later; a bar that only arrived at
+  // t+10800 cannot be used there, so that frame has no confirmed close.
+  const priceAt = () =>
+    computeFrames(
+      {
+        metrics: [],
+        funding: [],
+        perp: readBars("binance-futures", t, t + 4500),
+        spot: [],
+      },
+      t,
+      t + 4500,
+    ).at(-1)!.price;
+  assert.equal(priceAt(), null);
+  const before = revisions();
+  const archive: Bar = { ...bar(t), rawRef: "archive:hash" };
+  assert.equal(storeBars([archive]), 1);
+  const row = d
+    .prepare(
+      "SELECT c,availability,available_at,raw_ref FROM pmi_bars WHERE source='binance-futures' AND t=?",
+    )
+    .get(t) as {
+    c: number;
+    availability: string;
+    available_at: number;
+    raw_ref: string;
+  };
+  assert.equal(row.availability, "estimated");
+  assert.equal(row.available_at, t + 4500);
+  assert.ok(row.raw_ref.includes("rest:klines"));
+  assert.ok(row.raw_ref.includes("archive:hash"));
+  assert.equal(priceAt(), 100);
+  // the same archive row again changes nothing
+  assert.equal(storeBars([archive]), 0);
+  assert.equal(revisions(), before);
+  // a REST row never replaces an archive row, but the disagreement stays visible
+  assert.equal(
+    storeBars([
+      { ...rest, o: 999, h: 1009, l: 989, c: 999, rawRef: "rest:klines" },
+    ]),
+    0,
+  );
+  assert.equal(
+    (
+      d
+        .prepare(
+          "SELECT c FROM pmi_bars WHERE source='binance-futures' AND t=?",
+        )
+        .get(t) as { c: number }
+    ).c,
+    100,
+  );
+  assert.equal(revisions(), before + 1);
+});

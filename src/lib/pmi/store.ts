@@ -60,17 +60,97 @@ export function storeMetrics(rows: Observation[]) {
     return n;
   })();
 }
+/**
+ * One row per hour, so the source priority has to be applied here rather than at read time: an archive bar
+ * carries an estimated availability that is earlier than any receipt time, and a REST row that arrived first
+ * (a restart, a gap in the feed) would otherwise pin that hour to its receipt time for good, leaving every
+ * frame before it without a confirmed close. Archive rows therefore replace a stored REST row, REST rows
+ * only fill hours the archive has not reached, and a source that disagrees with what is stored is recorded.
+ */
 export function storeBars(rows: Bar[]) {
   const d = getDb(),
-    q = d.prepare(
+    ins = d.prepare(
       "INSERT OR IGNORE INTO pmi_bars VALUES (?,'BTCUSDT',3600,?,?,?,?,?,?,?,?,?,?)",
+    ),
+    old = d.prepare(
+      "SELECT o,h,l,c,v,tbv,available_at availableAt,availability,raw_ref rawRef FROM pmi_bars WHERE source=? AND symbol='BTCUSDT' AND period_sec=3600 AND t=?",
+    ),
+    upd = d.prepare(
+      "UPDATE pmi_bars SET o=?,h=?,l=?,c=?,v=?,tbv=?,available_at=?,availability=?,raw_ref=? WHERE source=? AND symbol='BTCUSDT' AND period_sec=3600 AND t=?",
+    ),
+    rev = d.prepare(
+      "INSERT OR IGNORE INTO pmi_revisions(kind,key,old_data,new_data,received_at) VALUES (?,?,?,?,?)",
     );
   return d.transaction(() => {
     let n = 0;
-    for (const b of rows)
-      n += q.run(
-        b.source,
-        b.t,
+    const now = Math.floor(Date.now() / 1000);
+    for (const b of rows) {
+      const before = old.get(b.source, b.t) as
+        | {
+            o: number;
+            h: number;
+            l: number;
+            c: number;
+            v: number;
+            tbv: number | null;
+            availableAt: number;
+            availability: string;
+            rawRef: string;
+          }
+        | undefined;
+      if (!before) {
+        n += ins.run(
+          b.source,
+          b.t,
+          b.o,
+          b.h,
+          b.l,
+          b.c,
+          b.v,
+          b.tbv,
+          b.availableAt,
+          b.availability,
+          b.rawRef,
+        ).changes;
+        continue;
+      }
+      const differs =
+        b.o !== before.o ||
+        b.h !== before.h ||
+        b.l !== before.l ||
+        b.c !== before.c ||
+        b.v !== before.v ||
+        (b.tbv ?? null) !== before.tbv;
+      if (differs)
+        rev.run(
+          "rest-archive",
+          JSON.stringify([b.source, "BTCUSDT", 3600, b.t]),
+          JSON.stringify({
+            o: before.o,
+            h: before.h,
+            l: before.l,
+            c: before.c,
+            v: before.v,
+            tbv: before.tbv,
+            availability: before.availability,
+            availableAt: before.availableAt,
+          }),
+          JSON.stringify(b),
+          now,
+        );
+      const archiveWins =
+        b.availability === "estimated" && before.availability !== "estimated";
+      if (!archiveWins) continue;
+      const rawRef = before.rawRef.includes(b.rawRef)
+        ? before.rawRef
+        : `${before.rawRef} | ${b.rawRef}`;
+      if (
+        !differs &&
+        b.availableAt === before.availableAt &&
+        b.availability === before.availability
+      )
+        continue;
+      n += upd.run(
         b.o,
         b.h,
         b.l,
@@ -79,8 +159,11 @@ export function storeBars(rows: Bar[]) {
         b.tbv,
         b.availableAt,
         b.availability,
-        b.rawRef,
+        rawRef,
+        b.source,
+        b.t,
       ).changes;
+    }
     if (n) touchRevision();
     return n;
   })();
