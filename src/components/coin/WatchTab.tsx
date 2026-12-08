@@ -23,6 +23,7 @@ import { ImpulseLine } from "./ImpulseLine";
 import { BigDayLine } from "./BigDayLine";
 import { FlushLine } from "./FlushLine";
 import { SqueezeLine } from "./SqueezeLine";
+import { PlaybookCard } from "./PlaybookCard";
 import { againstBig, BIG_TREND_FACTS } from "@/lib/ta/bigtrend";
 import { fmtAtr, ruleLine, sideName, StatePill, stateWord } from "./watch-ui";
 
@@ -43,21 +44,33 @@ export function relevantSide(v: WatchView): WatchSideView {
 export function WatchTab({ v, mode, onPick }: { v: WatchView; mode: Mode; onPick: (tf: Timeframe, t: number) => void }) {
   const rel = relevantSide(v);
   const notify = useWatchNotify(v, rel);
+  const beginner = mode === "beginner";
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
       <div className="min-w-0 space-y-4">
         <BigTrendCard big={v.big} />
-        <ImpulseLine x={v.impulse} mode={mode} />
-        <BigDayLine x={v.bigDay} mode={mode} />
-        <FlushLine x={v.flush} mode={mode} />
-        <SqueezeLine x={v.squeeze} mode={mode} />
+        {beginner ? (
+          <SpecialLines v={v} mode={mode} />
+        ) : (
+          <>
+            <ImpulseLine x={v.impulse} mode={mode} />
+            <BigDayLine x={v.bigDay} mode={mode} />
+            <FlushLine x={v.flush} mode={mode} />
+            <SqueezeLine x={v.squeeze} mode={mode} />
+          </>
+        )}
+        <PlaybookCard v={v} head={beginner}>
+          {beginner && rel.state === "turned" && rel.event?.turn && <TurnBox v={v} s={rel} />}
+        </PlaybookCard>
         <PhaseCard v={v} mode={mode} />
-        <HeadCard v={v} s={rel} />
+        {!beginner && <HeadCard v={v} s={rel} />}
         <WhyWait v={v} dir={rel.dir} mode={mode} />
-        <div className="grid items-start gap-4 md:grid-cols-2">
-          <SideCard v={v} s={v.long} />
-          <SideCard v={v} s={v.short} />
-        </div>
+        {!beginner && (
+          <div className="grid items-start gap-4 md:grid-cols-2">
+            <SideCard v={v} s={v.long} />
+            <SideCard v={v} s={v.short} />
+          </div>
+        )}
         <WatchChart v={v} s={rel} onPick={onPick} />
       </div>
       <div className="min-w-0 space-y-4">
@@ -67,6 +80,30 @@ export function WatchTab({ v, mode, onPick }: { v: WatchView; mode: Mode; onPick
         {mode === "pro" && <SignsCard v={v} />}
       </div>
     </div>
+  );
+}
+
+// ---------------------------------------------------------------- today's special conditions
+
+/** 新手模式：放量冲击、大波动日、扫低、波动压缩收成一行“今天的特别情况”，点开才看。 */
+function SpecialLines({ v, mode }: { v: WatchView; mode: Mode }) {
+  const names = [v.impulse?.active && "放量冲击", v.bigDay && "大波动日", v.flush && "扫低后的费率和持仓", v.squeeze && "波动压缩"].filter((x): x is string => !!x);
+  if (!names.length) return null;
+  return (
+    <details className="card group p-0">
+      <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-1 px-4 py-3 text-[13px]">
+        <span className="font-medium">今天的特别情况（{names.length} 条）</span>
+        <span className="text-ink-3">{names.join(" · ")}</span>
+        <span className="ml-auto text-[12px] text-accent group-open:hidden">展开</span>
+        <span className="ml-auto hidden text-[12px] text-accent group-open:inline">收起</span>
+      </summary>
+      <div className="space-y-3 border-t border-line p-3">
+        <ImpulseLine x={v.impulse} mode={mode} />
+        <BigDayLine x={v.bigDay} mode={mode} />
+        <FlushLine x={v.flush} mode={mode} />
+        <SqueezeLine x={v.squeeze} mode={mode} />
+      </div>
+    </details>
   );
 }
 
