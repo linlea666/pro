@@ -430,6 +430,13 @@ async function main() {
       console.log(`${coin} 盯盘：${bj(v.lastClosedT)} 那根 15 分钟 K 线收盘（北京时间）`);
       console.log(`收盘价 ${fp(v.closedPrice)}${v.forming ? `，最新价 ${fp(v.price)}` : ""}，1 小时 ATR ${fp(v.atr1h)}，扫损缓冲 ${v.buf} 倍 ATR${v.calibrated ? "" : "（默认值）"}，数据源 ${v.source}`);
       console.log(`\n${v.headline}`);
+      {
+        const { playbookText } = await import("../src/lib/ta/playbook.ts");
+        console.log("\n接下来的两种剧本：");
+        const lines = playbookText(v.playbook, v.price);
+        if (v.playbook.change?.t != null) lines[lines.length - 1] = lines[lines.length - 1].replace("前后变化：", `前后变化（${bj(v.playbook.change.t + 900)} 收盘）：`);
+        for (const l of lines) console.log(`  ${l}`);
+      }
       printBig(v.big);
       if (v.impulse) {
         const { impulseLines } = await import("../src/lib/ta/impulse.ts");

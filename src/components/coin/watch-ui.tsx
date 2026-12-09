@@ -1,25 +1,12 @@
 import type { WatchStateName } from "@/lib/ta/watch";
+import { stateWord } from "@/lib/ta/playbook";
+
+export { stateWord };
 
 /**
  * The watch page's state words, shared by the coin page's "实时盯盘" tab and the /watch overview. Neutral
  * styling on purpose: the state describes where price is in the wait, it is not a buy / sell light.
  */
-
-/** the word for a state on one side (dir 1: longs at a key low; −1: shorts at a key high) */
-export function stateWord(state: WatchStateName, dir: 1 | -1 = 1): string {
-  switch (state) {
-    case "falling":
-      return dir > 0 ? "别接" : "别急着空";
-    case "watching":
-      return "观察";
-    case "turned":
-      return dir > 0 ? "已转强" : "已转弱";
-    case "near":
-      return "靠近";
-    default:
-      return "远离";
-  }
-}
 
 const ICON: Record<WatchStateName, string> = { falling: "⛔", watching: "👀", turned: "↗", near: "◎", far: "·" };
 

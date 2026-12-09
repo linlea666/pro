@@ -15,9 +15,10 @@ import * as ta from "./ta/core.ts";
 import { alignHigher } from "./ta/plan.ts";
 import { atrSeries, bufferAtr } from "./ta/risk.ts";
 import { BREAK_ATR, PIERCE_ATR, structureSeries, type StructureState } from "./ta/structure.ts";
-import { BEYOND_ATR, FRESH_BARS, keyLevelName, levelSource, pickLevels, turnAt, watchState, type KeyLevelKind, type WatchInput, type WatchLevel, type WatchSide, type WatchStateName } from "./ta/watch.ts";
+import { BEYOND_ATR, FRESH_BARS, FROM_BARS, keyLevelName, levelSource, pickLevels, turnAt, watchState, type KeyLevelKind, type WatchInput, type WatchLevel, type WatchSide, type WatchStateName } from "./ta/watch.ts";
 import { EARLY_FACT, EARLY_SWING_ATR, PHASE_NAMES, phaseAt, phaseFact, type Phase, type PhaseDir } from "./ta/phase.ts";
 import { barShape, type BarShape } from "./ta/barshape.ts";
+import { changeText, lastChange, playCase, sameSnap, type PlayChange, type Playbook } from "./ta/playbook.ts";
 import { latestImpulse, type Impulse } from "./ta/impulse.ts";
 import type { Squeeze } from "./ta/squeeze.ts";
 import { quietOf, squeezeOf } from "./quiet.ts";
@@ -184,6 +185,8 @@ export interface WatchView {
   flush: Flush | null;
   /** 之前 7 天的波动压到一年最低 10% 以内时（E46，只描述，只有 BTC / ETH，不是变盘信号）；不是时为 null */
   squeeze: Squeeze | null;
+  /** the two sides written up as a playbook (src/lib/ta/playbook.ts) */
+  playbook: Playbook;
   replay: boolean;
 }
 
@@ -612,6 +615,7 @@ export async function computeWatch(coin: string, ep: EngineParams = DEFAULT_ENGI
   const known = (dir: 1 | -1) => w.levels(n, dir).map((x) => ({ ...x, name: keyLevelName(x.kind, dir), side: (dir > 0 ? "low" : "high") as WatchLevelRow["side"] }));
   const all = [...known(1), ...known(-1)];
   const row = (x: { price: number; kind: KeyLevelKind; name: string; side: WatchLevelRow["side"] }): WatchLevelRow => ({ ...x, distAtr: r2((x.price - close) / a), state: levelState(x.price, c, a) });
+  const playbook = playbookOf(`${coin}|${live ? "live" : "replay"}|${buf}|${ep.watch.nearAtr}|${ep.watch.windowBars}|${mult}`, input, { long: sides.long, short: sides.short }, pick?.dir ?? null, formingBar ? formingBar.c : close);
   const levels = a > 0 ? [...pickLevels(all.filter((x) => x.price < close), 1, close, a, 0).slice(0, 3).reverse(), ...pickLevels(all.filter((x) => x.price > close), -1, close, a, 0).slice(0, 3)].map(row) : [];
 
   return {
@@ -643,8 +647,45 @@ export async function computeWatch(coin: string, ep: EngineParams = DEFAULT_ENGI
     bigDay: bigDayAt(coin, d1, h, end),
     flush: flushOf(coin, h),
     squeeze: squeezeOf(coin, h, end),
+    playbook,
     replay: !live,
   };
+}
+
+/**
+ * Both cases, and the last change on the side the page talks about (the watch's pick, else the nearer level):
+ * that side's state recomputed bar by bar back to the last difference (at most CHANGE_BARS).
+ */
+function playbookOf(key: string, input: Parameters<typeof watchState>[0], sides: { long: WatchSide; short: WatchSide }, pickDir: 1 | -1 | null, price: number): Playbook {
+  const n = input.c.length - 1;
+  const close = input.c[n].c;
+  const lower = playCase(sides.long, input.levels(n, 1), close, price);
+  const upper = playCase(sides.short, input.levels(n, -1), close, price);
+  const pc = pickDir == null ? null : pickDir > 0 ? lower : upper;
+  const lit = pickDir == null ? null : { dir: pickDir, after: !!pc && pc.through && pc.state !== "turned" };
+  const near = [sides.long, sides.short].filter((s) => s.level && s.distAtr != null).sort((x, y) => Math.abs(x.distAtr!) - Math.abs(y.distAtr!))[0];
+  const s = pickDir != null ? (pickDir > 0 ? sides.long : sides.short) : near;
+  return { upper, lower, lit, change: s ? changeOf(key, input, s) : null };
+}
+
+const changeCache = new Map<string, { t: number; side: WatchSide; change: PlayChange }>();
+
+/**
+ * The last change on one side. Cached per coin, side and settings: on the next bar only that bar is compared with
+ * the previous one; the walk back (up to CHANGE_BARS watchState calls) runs only without the previous bar.
+ */
+function changeOf(key: string, input: Parameters<typeof watchState>[0], s: WatchSide): PlayChange {
+  const c = input.c;
+  const n = c.length - 1;
+  const k = `${key}|${s.dir}`;
+  const hit = changeCache.get(k);
+  let change: PlayChange;
+  if (hit && hit.t === c[n].t && sameSnap(hit.side, s)) change = hit.change;
+  else if (hit && n > 0 && hit.t === c[n - 1].t) change = sameSnap(hit.side, s) ? hit.change : { dir: s.dir, t: c[n].t, text: changeText(hit.side, s) };
+  else change = lastChange(s, (j) => (n - j > FROM_BARS ? watchState(input, s.dir, n - j) : null), (j) => c[n - j].t);
+  if (changeCache.size > 200) changeCache.clear();
+  changeCache.set(k, { t: c[n].t, side: s, change });
+  return change;
 }
 
 function impulseOf(coin: string, h: Candle[], hatr: number[], end: number): Impulse | null {
