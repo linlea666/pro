@@ -25,6 +25,16 @@ import {
   type CompactPoint,
 } from "./states.ts";
 import type { Frame, MarketState } from "./types.ts";
+import { DISPLAY } from "./rules.ts";
+import {
+  sixQuestions,
+  environment,
+  externalDim,
+  invalidation,
+  timeline,
+  type ResearchSummary,
+  type Snapshot,
+} from "./display.ts";
 
 export function parseQuery(
   params: URLSearchParams,
@@ -138,19 +148,96 @@ export function pending(asOf: number, replay: ReplayStatus | null) {
   };
 }
 
-export function researchReport(asOf = Math.floor(Date.now() / 1000)) {
+export function researchReport(
+  asOf = Math.floor(Date.now() / 1000),
+  id: string = RULES.researchVersion,
+) {
   const row = getDb()
     .prepare("SELECT data FROM pmi_reports WHERE id=? AND created_at<=?")
-    .get(RULES.researchVersion, asOf) as { data: string } | undefined;
+    .get(id, asOf) as { data: string } | undefined;
   return row
     ? JSON.parse(row.data)
     : {
-        version: RULES.researchVersion,
+        version: id,
         verdict: "该时点尚无已生成的独立研究报告 / 待验证",
         rows: [],
         blockers: ["研究报告尚未生成"],
         forwardValidated: false,
       };
+}
+
+/** The second study (V2 families, LONG80 split, drift and entry checks); read next to the first one. */
+export const STUDY_V2 = "pmi-study-1.2.0";
+
+/** Passed-gate counts of both studies, as the beginner's sixth question reports them. */
+export function researchSummary(asOf: number): ResearchSummary {
+  const first = researchReport(asOf) as {
+    version: string;
+    rows: { primary?: boolean; split?: string; verdict?: string }[];
+  };
+  const primary = first.rows.filter((r) => r.primary && r.split === "retrospective");
+  const second = researchReport(asOf, STUDY_V2) as {
+    version: string;
+    verdicts?: { verdict: string }[];
+  };
+  return {
+    passed: [
+      {
+        version: first.version,
+        passed: primary.filter((r) => !/样本不足|无可证明/.test(r.verdict ?? "")).length,
+        total: primary.length,
+      },
+      ...(second.verdicts
+        ? [
+            {
+              version: second.version,
+              passed: second.verdicts.filter((v) => v.verdict.startsWith("有优势")).length,
+              total: second.verdicts.length,
+            },
+          ]
+        : []),
+    ],
+    forwardValidated: false,
+  };
+}
+
+/** The last 7 days of compact points ending at this hour, from the table or the stored replay. */
+function recentPoints(asOf: number, from: Resolved["from"]): CompactPoint[] {
+  const point = pointOf(asOf),
+    start = point - (DISPLAY.timelineHours + 1) * 3600;
+  return from === "replay"
+    ? (readReplay(asOf)?.series ?? []).filter((p) => p.asOf > start && p.asOf <= point)
+    : readPoints(start, point);
+}
+
+/** Beginner view: six questions, the environment, the dimensions with their end conditions, a timeline. */
+function brief(asOf: number, r: Resolved, background: ReturnType<typeof rawBackground>) {
+  const dims = r.state.v2?.dims;
+  if (!dims) return null;
+  const ext = externalDim({
+    premium: background.premium ? { value: background.premium.value, t: background.premium.t } : null,
+    etf: background.etf ? { day: background.etf.day, flow: background.etf.flow } : null,
+  });
+  const points = recentPoints(r.frame.asOf, r.from);
+  const at = (hours: number): Snapshot | null => {
+    const p = points.find((x) => x.asOf === r.frame.asOf - hours * 3600);
+    return p ? { all: p.all, topAccount: p.topAccount, topPosition: p.topPosition } : null;
+  };
+  const compare = { h24: at(24), d7: at(DISPLAY.timelineHours) };
+  return {
+    questions: sixQuestions(r.frame, dims, ext, compare, researchSummary(asOf)),
+    environment: environment(r.state, dims, ext),
+    dims: [...dims, ext].map((d) => ({ ...d, invalidation: invalidation(d) })),
+    compare: {
+      now: {
+        all: r.frame.accounts.all.share?.long ?? null,
+        topAccount: r.frame.accounts.topAccount.share?.long ?? null,
+        topPosition: r.frame.accounts.topPosition.share?.long ?? null,
+      },
+      ...compare,
+    },
+    timeline: timeline(points),
+  };
 }
 
 export function dashboard(asOf: number, includeOutcome = false) {
@@ -159,6 +246,7 @@ export function dashboard(asOf: number, includeOutcome = false) {
   const frame = r.frame,
     state = r.state;
   const live = readLive(frame.asOf);
+  const background = rawBackground(asOf);
   const source = "binance-futures";
   // one read serves both independent price backgrounds
   const recent = readBars("binance-futures", asOf - 40 * 86400, asOf);
@@ -186,7 +274,8 @@ export function dashboard(asOf: number, includeOutcome = false) {
     conflicts: state.conflicts,
     missing: frame.missing,
     dataHealth: dataHealth(),
-    background: rawBackground(asOf),
+    background,
+    brief: brief(asOf, r, background),
     priceContexts: ([4, 24] as const).map((h) =>
       aggregateBackground(recent, asOf, h),
     ),

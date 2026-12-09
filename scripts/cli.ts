@@ -34,7 +34,7 @@
  *                                 latest close first, --verify replays from the oldest checkpoint and compares the
  *                                 stored events, --sync-trades downloads the aggTrades archive (footprint) first
  *   range-job                     internal: archive backfill / recheck and cleanup; the scheduler runs it as a child
- *   pmi [--sync] [--backfill] [--states] [--import-report FILE]
+ *   pmi [--sync] [--backfill] [--states] [--import-report FILE] [--funding-from YYYY-MM-DD [--funding-to …]] [--import-funding FILE]
  *                                 合约博弈（PMI，仅 BTCUSDT）：数据覆盖、同步失败、每小时状态与研究版本；
  *                                 --sync 采一次实时数据，--backfill 补归档，--states 立刻算一次状态，
  *                                 --import-report 把本地生成的研究报告写进数据库
@@ -656,6 +656,28 @@ async function main() {
           console.log(`归档回补：${r.files} 个文件，${r.rows} 行`);
           if (!r.files) break;
         }
+      }
+      const fundingFrom = opt("funding-from");
+      if (fundingFrom) {
+        // REST range backfill of settled funding; the rows are labelled as received now
+        const { backfillFunding } = await import("../src/lib/pmi/sync.ts");
+        const from = Date.parse(fundingFrom + "T00:00:00Z") / 1000;
+        const to = opt("funding-to") ? Date.parse(opt("funding-to")! + "T00:00:00Z") / 1000 : Math.floor(Date.now() / 1000);
+        const r = await backfillFunding(from - 8 * 3600, to);
+        console.log(`资金费补齐：取到 ${r.fetched} 条，写入或更新 ${r.stored} 条，丢弃 ${r.rejected} 条`);
+      }
+      const fundingFile = opt("import-funding");
+      if (fundingFile) {
+        // a REST response saved elsewhere (this machine cannot reach fapi): same labels as --funding-from
+        const { fundingFromRest } = await import("../src/lib/pmi/sync.ts");
+        const { storeFunding } = await import("../src/lib/pmi/store.ts");
+        const fs = await import("node:fs");
+        const { out, rejected } = fundingFromRest(
+          JSON.parse(fs.readFileSync(fundingFile, "utf8")),
+          Math.floor(fs.statSync(fundingFile).mtimeMs / 1000),
+          `rest:fundingRate file ${fundingFile.split("/").at(-1)}`,
+        );
+        console.log(`资金费导入：${out.length} 条，写入或更新 ${storeFunding(out)} 条，丢弃 ${rejected} 条`);
       }
       if (rest.includes("--states")) {
         const r = computeAndStoreStates();

@@ -399,21 +399,13 @@ export function clusterInterval(
   return [means[Math.floor(rounds * 0.025)], means[Math.floor(rounds * 0.975)]];
 }
 
-/** Paired within-time-stratum controls. Pair spans are non-overlapping, no reuse. */
-export function comparePairs(
-  pairs: { signal: Trade; control: Trade; cluster?: number }[],
-) {
-  const kept = pairs.filter(
-    (p) => p.signal.net != null && p.control.net != null,
-  );
-  const diff = kept.map((p) => p.signal.net! - p.control.net!);
+/**
+ * Signal-minus-control differences: event-level and cluster-level 95% intervals and a two-sided sign-flip p.
+ * Shared by the return comparison and the 1.2.0 risk endpoints, so every paired number uses one test.
+ */
+export function pairedTest(diff: number[], clusters?: number[]) {
   const ci = interval(diff);
-  const clusterCi = kept.every((p) => p.cluster != null)
-    ? clusterInterval(
-        diff,
-        kept.map((p) => p.cluster!),
-      )
-    : null;
+  const clusterCi = clusters ? clusterInterval(diff, clusters) : null;
   let p: number | null = null;
   if (diff.length >= 10) {
     const random = rng();
@@ -433,6 +425,19 @@ export function comparePairs(
     clusterCi95: clusterCi,
     p,
   };
+}
+
+/** Paired within-time-stratum controls. Pair spans are non-overlapping, no reuse. */
+export function comparePairs(
+  pairs: { signal: Trade; control: Trade; cluster?: number }[],
+) {
+  const kept = pairs.filter(
+    (p) => p.signal.net != null && p.control.net != null,
+  );
+  return pairedTest(
+    kept.map((p) => p.signal.net! - p.control.net!),
+    kept.every((p) => p.cluster != null) ? kept.map((p) => p.cluster!) : undefined,
+  );
 }
 
 /**

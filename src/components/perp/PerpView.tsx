@@ -6,6 +6,7 @@ import { DISPLAY, LABELS, PLAIN, QUADRANT_LABELS, RULES } from "@/lib/pmi/rules"
 import { rankWindow } from "@/lib/pmi/display";
 import { marginCost } from "@/lib/pmi/math";
 import { LinkedChart } from "./LinkedChart";
+import { SixQuestions, StructureCompare, Dimensions, Timeline } from "./PmiBrief";
 const num = (n: number | null | undefined, d = 2) =>
   n == null || !Number.isFinite(n)
     ? "暂无"
@@ -103,6 +104,9 @@ function AccountCard({
             : `每100个净持仓账户中约 ${num(value.share.long * 100, 0)} 个净多、${num(value.share.short * 100, 0)} 个净空。`
           : "数据缺失或过期，不能判断账户偏向。"}
       </p>
+      {value.share?.ratio != null && (
+        <p className="mt-1 text-xs text-ink-3">原始多空比 {num(value.share.ratio, 3)}（多 ÷ 空）</p>
+      )}
       <p className="mt-2 text-sm text-ink-2">
         24h {num(value.change24)} 个百分点 · 7天 {num(value.change168)} 个百分点
         {tiny(value.change24, DISPLAY.tinyShareChangePP) &&
@@ -363,6 +367,7 @@ export function PerpView() {
       )}
       {f && s && data && (
         <>
+          {data.brief && <SixQuestions brief={data.brief} />}
           <section className={box}>
             <div className="flex flex-wrap justify-between gap-4">
               <div>
@@ -539,6 +544,29 @@ export function PerpView() {
             </p>
             <Term k="divergence" pro={pro} />
           </section>
+          {data.brief && (
+            <>
+              <StructureCompare brief={data.brief} />
+              <Dimensions brief={data.brief} pro={pro} />
+              <Timeline brief={data.brief} />
+            </>
+          )}
+          {pro && s.candidates && (s.candidates.lower || s.candidates.upper) && (
+            <section className={box}>
+              <h3 className="font-medium">反转候选（事件）</h3>
+              {([s.candidates.lower, s.candidates.upper] as const).map(
+                (c) =>
+                  c && (
+                    <p key={c.id} className="mt-2 text-sm text-ink-2">
+                      {c.side === "lower" ? "下方" : "上方"}候选 {c.id}：
+                      {{ active: "等待确认", confirmed: "已确认", invalidated: "已失效", expired: "已过期" }[c.status]}
+                      ；创建 {time(c.createdAt)}，有效到 {time(c.expiresAt)}，收盘
+                      {c.side === "lower" ? "低于" : "高于"} {num(c.level)} 即失效。历史上（2021 年起）下方候选从未出现，上方只出现过 1 小时。
+                    </p>
+                  ),
+              )}
+            </section>
+          )}
           <section>
             <h2 className="mb-3 text-lg font-semibold">仓位在增加，还是退出</h2>
             <div className="grid gap-4 md:grid-cols-2">

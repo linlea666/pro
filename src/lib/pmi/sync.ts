@@ -95,6 +95,57 @@ export async function fetchMetric(
   return { rows: out, rejected };
 }
 
+type RestFunding = { symbol: string; fundingTime: number; fundingRate: string };
+/**
+ * REST settlements as rows: known from their receipt time, never earlier. A settlement covers the period since
+ * the previous one; without a neighbour there is no evidence, so the interval stays null instead of guessed.
+ */
+export function fundingFromRest(rows: RestFunding[], received: number, source = "rest:fundingRate") {
+  const settlements = rows
+    .filter(
+      (r) =>
+        r.symbol === "BTCUSDT" &&
+        seconds(r.fundingTime) <= received &&
+        finite(r.fundingRate) != null,
+    )
+    .map((r) => ({ t: seconds(r.fundingTime), rate: Number(r.fundingRate) }))
+    .sort((a, b) => a.t - b.t);
+  const out: Funding[] = settlements.map((s, i) => {
+    const gap = i > 0 ? (s.t - settlements[i - 1].t) / 3600 : null;
+    const intervalHours =
+      gap != null && Number.isInteger(gap) && gap >= 1 && gap <= 24 ? gap : null;
+    return {
+      t: s.t,
+      rate: s.rate,
+      intervalHours,
+      availableAt: received,
+      availability: "received" as const,
+      rawRef:
+        intervalHours == null
+          ? `${source}; interval unknown`
+          : `${source}; interval derived from previous settlement (${intervalHours}h)`,
+    };
+  });
+  return { out, rejected: rows.length - settlements.length };
+}
+
+/**
+ * Fill settled rates the 12-row live pull missed (a stop, or the days before PMI was switched on), from the
+ * REST history with a time range. The rows are labelled as received now: they say what the rate was, not
+ * that anyone knew it at the time, so they serve research costs and never a past decision.
+ */
+export async function backfillFunding(from: number, to: number) {
+  const r = await fetch(
+    `${host}/fapi/v1/fundingRate?symbol=BTCUSDT&startTime=${from * 1000}&endTime=${to * 1000}&limit=1000`,
+    { signal: AbortSignal.timeout(12000), cache: "no-store" },
+  );
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  const rows = (await r.json()) as RestFunding[];
+  if (!Array.isArray(rows)) throw new Error("not array");
+  const { out, rejected } = fundingFromRest(rows, Math.floor(Date.now() / 1000), "rest:fundingRate backfill");
+  return { fetched: rows.length, stored: storeFunding(out), rejected };
+}
+
 export async function syncLive() {
   const owner = randomUUID(),
     now = Math.floor(Date.now() / 1000);
@@ -208,37 +259,7 @@ export async function syncLive() {
         `${host}/fapi/v1/fundingRate?symbol=BTCUSDT&limit=12`,
       )) as { symbol: string; fundingTime: number; fundingRate: string }[];
       if (!Array.isArray(rows)) throw new Error("not array");
-      const received = Math.floor(Date.now() / 1000);
-      const settlements = rows
-        .filter(
-          (r) =>
-            r.symbol === "BTCUSDT" &&
-            seconds(r.fundingTime) <= received &&
-            finite(r.fundingRate) != null,
-        )
-        .map((r) => ({ t: seconds(r.fundingTime), rate: Number(r.fundingRate) }))
-        .sort((a, b) => a.t - b.t);
-      let rejected = rows.length - settlements.length;
-      const out: Funding[] = settlements.map((s, i) => {
-        // A settlement covers the period since the previous one. Without a neighbour there is no evidence,
-        // so the interval stays null instead of being guessed.
-        const gap = i > 0 ? (s.t - settlements[i - 1].t) / 3600 : null;
-        const intervalHours =
-          gap != null && Number.isInteger(gap) && gap >= 1 && gap <= 24
-            ? gap
-            : null;
-        return {
-          t: s.t,
-          rate: s.rate,
-          intervalHours,
-          availableAt: received,
-          availability: "received" as const,
-          rawRef:
-            intervalHours == null
-              ? "rest:fundingRate; interval unknown"
-              : `rest:fundingRate; interval derived from previous settlement (${intervalHours}h)`,
-        };
-      });
+      const { out, rejected } = fundingFromRest(rows, Math.floor(Date.now() / 1000));
       return { rows: storeFunding(out), rejected };
     });
     if (process.env.PMI_ARCHIVE_ENABLED === "1") {

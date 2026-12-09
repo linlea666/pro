@@ -317,6 +317,10 @@ export function seriesPoint(f: Frame, s: MarketState) {
     spot: f.spotFlow?.imbalance ?? null,
     state: s.primary,
     confirmed: s.confirmedReversal,
+    /** Direction of each V2 dimension (null = nothing stands out, "?" = no reading), for the event timeline. */
+    dirs: Object.fromEntries(
+      (s.v2?.dims ?? []).map((d) => [d.key, d.quality === "missing" ? "?" : d.direction]),
+    ) as Record<string, string | null>,
   };
 }
 export type CompactPoint = ReturnType<typeof seriesPoint>;

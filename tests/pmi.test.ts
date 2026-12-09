@@ -26,7 +26,8 @@ import {
 import { computeFrames } from "../src/lib/pmi/features.ts";
 import { classify, conditions, stateEvents, stateTimeline } from "../src/lib/pmi/state.ts";
 import { evidence, reversalWatch } from "../src/lib/pmi/evidence.ts";
-import { rankWindow } from "../src/lib/pmi/display.ts";
+import { rankWindow, sixQuestions, environment, externalDim, invalidation, timeline } from "../src/lib/pmi/display.ts";
+import { V2, v2Timeline, v2Trials, dimsTimeline, rai, lfr, pri } from "../src/lib/pmi/v2.ts";
 import { RULES, CONFIRM, ENGINE_VERSION, PLAIN } from "../src/lib/pmi/rules.ts";
 const PLAIN_RANK: string = PLAIN.rank.plain;
 import {
@@ -714,6 +715,7 @@ test("T10 recursive pure-engine import allowlist uses TS AST including re-export
     "state.ts",
     "evidence.ts",
     "research.ts",
+    "v2.ts",
   ]);
   const visited = new Set<string>();
   function visit(file: string) {
@@ -839,6 +841,9 @@ test("T12 page copy never states a win rate, a probability or a bottom call", ()
     "src/lib/pmi/evidence.ts",
     "src/lib/pmi/rules.ts",
     "src/lib/pmi/state.ts",
+    "src/lib/pmi/display.ts",
+    "src/lib/pmi/v2.ts",
+    "src/components/perp/PmiBrief.tsx",
   ]) {
     const text = fs.readFileSync(file, "utf8");
     for (const word of banned) {
@@ -1463,4 +1468,183 @@ test("F11 the stored chart points are exactly the points of the stored frames", 
   const full = readStates(from, to);
   assert.ok(full.length > 2000);
   assert.deepEqual(readPoints(from, to), full.map((r) => seriesPoint(r.frame, r.state)));
+});
+
+// ---- V2 (pmi-v2-1.0.0): families and dimensions ----
+
+/** n consecutive hourly frames; `edit` shapes hour i. */
+function hours(n: number, edit: (f: Frame, i: number) => void = () => {}) {
+  return Array.from({ length: n }, (_, i) => {
+    const f = frame();
+    f.asOf = 100900 + i * 3600;
+    f.confirmedAt = f.asOf - 900;
+    edit(f, i);
+    return f;
+  });
+}
+const longAt = (f: Frame, long: number) => (f.accounts.all.share = shares(long / (1 - long)));
+
+test("V01 V2 points are causal: appending hours never changes earlier ones", () => {
+  const make = (n: number) =>
+    hours(n, (f, i) => {
+      longAt(f, 0.6 + 0.2 * Math.sin(i / 50));
+      f.z4 = Math.sin(i / 7);
+      f.perpFlow = { buyShare: 0.5, imbalance: Math.cos(i / 5) / 4, delta: 0, volume: 100 };
+      f.oi.change24 = Math.sin(i / 30) / 10;
+      f.oi.rank = rank((Math.sin(i / 30) + 1) / 2);
+    });
+  const short = v2Timeline(make(2400)),
+    long = v2Timeline(make(2600));
+  assert.deepEqual(long.slice(0, 2400), short);
+  assert.equal(short[719].chg720, null);
+  assert.ok(short[720].chg720 != null);
+});
+
+test("V02 PRI: the residual is the part of z4 that order flow does not explain, from earlier hours only", () => {
+  const n = V2.priDays * 24 + 50;
+  const frames = hours(n, (f, i) => {
+    const x = Math.sin(i * 1.3) / 3;
+    f.perpFlow = { buyShare: 0.5, imbalance: x, delta: 0, volume: 100 };
+    f.z4 = 2 * x + 0.1 * Math.cos(i * 2.1);
+    f.perpRank = rank(0.5);
+  });
+  // the last hour: strong buying with a flat price, far below what the flow implied
+  const last = frames.at(-1)!;
+  last.perpFlow = { buyShare: 0.75, imbalance: 0.5, delta: 0, volume: 100 };
+  last.z4 = 0;
+  last.perpRank = rank(0.9);
+  const pts = v2Timeline(frames);
+  assert.equal(pts[100].residual, null, "needs 90 days of history first");
+  assert.ok(Math.abs(pts.at(-2)!.residual!) < 2);
+  assert.ok(pts.at(-1)!.residual! < -V2.priResidual);
+  assert.equal(pri(last, pts.at(-1)!), -1);
+});
+
+test("V03 RAI and LFR hold only on their registered conditions", () => {
+  const f = frame();
+  const p = v2Timeline([f])[0];
+  f.background = "down";
+  f.oi.change168 = 0.05;
+  assert.equal(rai(f, { ...p, chg168: 3.5, chg24: 0.5 }), -1);
+  assert.equal(rai(f, { ...p, chg168: 2.9, chg24: 0.5 }), 0);
+  assert.equal(rai(f, { ...p, chg168: 3.5, chg24: -0.1 }), 0);
+  f.oi.change168 = -0.01;
+  assert.equal(rai(f, { ...p, chg168: 3.5, chg24: 0.5 }), 0);
+  f.background = "up";
+  f.oi.change168 = 0.05;
+  assert.equal(rai(f, { ...p, chg168: -3.5, chg24: -0.5 }), 1);
+  assert.equal(rai(f, { ...p, chg168: null }), null);
+  // LFR: a flush within 72 hours, then a rebuild in the direction of price
+  const g = frame();
+  g.oi.change24 = 0.04;
+  g.oi.rank = rank(0.8);
+  g.z24 = 1.2;
+  assert.equal(lfr(g, { ...p, sinceFlush: 30 }), 1);
+  g.z24 = -1.2;
+  assert.equal(lfr(g, { ...p, sinceFlush: 30 }), -1);
+  assert.equal(lfr(g, { ...p, sinceFlush: null }), 0);
+  const flushed = v2Timeline(
+    hours(80, (h, i) => {
+      h.oi.change24 = i === 0 ? -0.1 : 0.01;
+      h.oi.rank = rank(i === 0 ? 0.05 : 0.5);
+    }),
+  );
+  assert.equal(flushed[72].sinceFlush, 72);
+  assert.equal(flushed[73].sinceFlush, null);
+});
+
+test("V04 the six-way split of the 80% idea and the three new families are all registered", () => {
+  const frames = hours(3);
+  const ids = v2Trials(frames, v2Timeline(frames)).map((t) => `${t.family}:${t.id}:${t.direction}`);
+  assert.deepEqual(ids, [
+    "LONG80:abs80:-1",
+    "LONG80:rank95:-1",
+    "LONG80:persist72:-1",
+    "LONG80:chg24:-1",
+    "LONG80:chg168:-1",
+    "LONG80:chg720:-1",
+    "RAI:rai-1:-1",
+    "RAI:rai1:1",
+    "LFR:lfr1:1",
+    "LFR:lfr-1:-1",
+    "PRI:pri-1:-1",
+    "PRI:pri1:1",
+  ]);
+  const persist = hours(80, (f) => longAt(f, 0.82));
+  assert.equal(v2Timeline(persist)[71].longHours, 72);
+});
+
+test("V05 a dimension enters, holds, eases, exits, and a missing reading is invalid, not neutral", () => {
+  const r = [0.95, 0.95, 0.95, 0.95, 0.95, 0.9, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5];
+  const frames = hours(r.length + 1, (f, i) => {
+    f.accounts.all.rank = rank(r[i] ?? 0.5);
+  });
+  frames.at(-1)!.accounts.all.share = null;
+  const phases = dimsTimeline(frames, v2Timeline(frames)).map((d) => d.find((x) => x.key === "accounts")!);
+  assert.deepEqual(
+    phases.map((d) => d.phase),
+    ["enter", "hold", "hold", "hold", "hold", "ease", "exit", "exit", "exit", "exit", "none", "none", "invalid"],
+  );
+  assert.equal(phases[3].direction, "long");
+  assert.equal(phases[3].hours, 4);
+  assert.equal(phases[0].since, frames[0].asOf);
+});
+
+test("V06 every stored state carries the V2 dimensions and families", () => {
+  const states = stateTimeline(hours(30));
+  assert.equal(states[0].v2?.version, V2.version);
+  assert.deepEqual(states[0].v2?.dims.map((d) => d.key), ["accounts", "leverage", "flow", "response", "funding"]);
+  assert.ok(ENGINE_VERSION.endsWith(V2.version));
+});
+
+test("V07 the six questions describe the hour and say plainly that no edge is validated", () => {
+  const frames = hours(30, (f) => {
+    f.accounts.all.rank = rank(0.96);
+    f.accounts.topAccount.share = shares(0.45 / 0.55);
+  });
+  const s = stateTimeline(frames).at(-1)!;
+  const f = frames.at(-1)!;
+  const ext = externalDim({ premium: { value: 0.001, t: f.asOf }, etf: null });
+  const q = sixQuestions(f, s.v2!.dims, ext, { h24: { all: 0.7, topAccount: 0.6, topPosition: 0.5 }, d7: null }, {
+    passed: [{ version: "pmi-study-1.1.1", passed: 0, total: 10 }],
+    forwardValidated: false,
+  });
+  assert.deepEqual(q.map((x) => x.id), ["crowd", "positions", "agree", "spot", "response", "edge"]);
+  assert.match(q[0].answer, /多头账户/);
+  assert.match(q[0].detail, /按账户个数/);
+  assert.match(q[2].answer, /不一致/);
+  assert.match(q[2].detail, /24 小时前 70%/);
+  assert.equal(q[5].answer, "没有");
+  assert.match(q[5].detail, /不是开仓信号/);
+  // S00 still gets a description of what is going on
+  assert.equal(s.primary, "S00");
+  const env = environment(s, s.v2!.dims, ext);
+  assert.match(env, /没有一种结构的全部条件同时成立/);
+  assert.match(env, /多头账户处于历史高位/);
+  assert.match(env, /Coinbase 现货价高于币安/);
+  // an active dimension names how it would end
+  const acc = s.v2!.dims.find((d) => d.key === "accounts")!;
+  assert.match(invalidation(acc)!, /80% 以下即结束/);
+  assert.equal(invalidation({ ...acc, direction: null }), null);
+});
+
+test("V08 the timeline lists direction changes newest first and ignores readings going missing", () => {
+  const p = (asOf: number, state: string, accounts: string | null) => ({
+    asOf,
+    state,
+    confirmed: false,
+    dirs: { accounts, leverage: null } as Record<string, string | null>,
+  });
+  const events = timeline([
+    p(1, "S00", null),
+    p(2, "S00", "long"),
+    p(3, "S01", "long"),
+    p(4, "S01", "?"),
+    p(5, "S01", null),
+  ]);
+  assert.deepEqual(events.map((e) => [e.asOf, e.key]), [
+    [3, "state"],
+    [2, "accounts"],
+  ]);
+  assert.match(events[1].text, /多头账户处于历史高位/);
 });

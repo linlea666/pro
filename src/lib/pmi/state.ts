@@ -1,5 +1,6 @@
 import type { Candidate, Frame, MarketState, StateId } from "./types.ts";
 import { RULES, CONFIRM } from "./rules.ts";
+import { v2States } from "./v2.ts";
 
 export type Tri = boolean | null;
 const and = (...v: Tri[]): Tri =>
@@ -640,7 +641,8 @@ export function stateTimeline(frames: Frame[]) {
     lower: { open: null as Candidate | null, absent: Infinity },
     upper: { open: null as Candidate | null, absent: Infinity },
   };
-  return frames.map((f) => {
+  const v2 = v2States(frames);
+  return frames.map((f, i) => {
     const s = classify(f),
       c = conditions(f);
     const step = (side: "lower" | "upper"): Candidate | null => {
@@ -708,6 +710,7 @@ export function stateTimeline(frames: Frame[]) {
     } else if (longTurn) s.primary = "S11";
     else if (shortTurn) s.primary = "S12";
     s.candidates = { lower, upper };
+    s.v2 = v2[i];
     return s;
   });
 }

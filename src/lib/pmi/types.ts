@@ -202,6 +202,8 @@ export interface MarketState {
   confirmedReversal: boolean;
   /** Absent on states stored before CONFIRM 1.2.0. */
   candidates?: { lower: Candidate | null; upper: Candidate | null };
+  /** V2 dimensions and families (pmi-v2); absent on states stored before it. */
+  v2?: import("./v2.ts").V2State;
   accountCrowding: string;
   positioningDivergence: string;
   oiCycle: string;

@@ -49,8 +49,11 @@ export const CONFIRM = Object.freeze({
   rearmHours: 4,
 });
 
+/** Version of the V2 dimensions and families (thresholds in v2.ts, V2). */
+export const V2_VERSION = "pmi-v2-1.0.0";
+
 /** What a stored state was computed with: a state can change while the frame stays the same. */
-export const ENGINE_VERSION = `${RULES.version}+${CONFIRM.version}`;
+export const ENGINE_VERSION = `${RULES.version}+${CONFIRM.version}+${V2_VERSION}`;
 
 /**
  * A live decision is recorded only when the job computed it within this many seconds of its decision time;
@@ -69,6 +72,11 @@ export const DISPLAY = Object.freeze({
   tinyImbalance: 0.02,
   tinyFundingF8: 0.00002,
   leverageExamples: [1, 5, 10, 20] as readonly number[],
+  /** Coinbase premium within this of zero reads as "no difference". */
+  premiumFlat: 0.0003,
+  /** Event timeline: hours back and at most this many entries. */
+  timelineHours: 168,
+  timelineMax: 30,
   notional: 10000,
 });
 
