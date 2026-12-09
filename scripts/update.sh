@@ -71,8 +71,10 @@ info "等待新版本启动并通过健康检查（最多 90 秒，期间没有�
 if wait_healthy "$NEW_VER" 90; then
   prune_releases
   # keep the newest 5 pre-update / pre-rollback database copies (daily automatic backups are pruned by the app)
+  # ls exits 2 when there is no file of a kind (usually pre-rollback); under pipefail that ended a successful
+  # update with exit 2 before "更新成功" was printed
   for kind in pre-update pre-rollback; do
-    ls -1t "$SL_DATA"/backups/$kind-*.db 2>/dev/null | tail -n +6 | xargs -r rm -f
+    { ls -1t "$SL_DATA"/backups/$kind-*.db 2>/dev/null || true; } | tail -n +6 | xargs -r rm -f
   done
   info "${c_bold}更新成功${c_off}：$PREV_VER → $NEW_VER"
   exit 0

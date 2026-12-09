@@ -687,8 +687,9 @@ async function main() {
       if (file) {
         const r = importReport(file);
         console.log(`研究报告已导入：${r.id}，${r.rows} 行，结论「${r.verdict}」${r.dataVersion ? `，数据版本 ${r.dataVersion}` : ""}${r.coverageEnd ? `，覆盖到 ${r.coverageEnd}` : ""}`);
-        if (r.id !== RULES.researchVersion)
-          console.log(`! 页面读取的报告版本是 ${RULES.researchVersion}，导入的版本不同，页面不会显示它`);
+        const { STUDY_V2 } = await import("../src/lib/pmi/page.ts");
+        if (r.id !== RULES.researchVersion && r.id !== STUDY_V2)
+          console.log(`! 页面读取的报告版本是 ${RULES.researchVersion}（研究表）和 ${STUDY_V2}（六问卡的通过数），导入的版本都不是，页面不会显示它`);
       }
       const h = refreshDataHealth();
       console.log(`\nPMI（合约博弈）BTCUSDT：规则 ${RULES.version}，研究 ${RULES.researchVersion}`);

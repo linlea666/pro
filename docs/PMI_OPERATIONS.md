@@ -49,9 +49,11 @@ PMI每15分钟只访问 Binance公开BTCUSDT接口，独立失败记录、SQLite
 sudo signallight pmi --import-report docs/pmi/results/research.json
 ```
 
-导入的版本必须等于 `RULES.researchVersion`（当前 `pmi-study-1.1.1`，勘误版；1.1.0 的结果保留在 `docs/pmi/results/research-1.1.0.json`），版本不同页面不会显示它，命令会给出提示。导入只写 `pmi_reports` 表，不改原始数据。
+导入的版本必须等于 `RULES.researchVersion`（当前 `pmi-study-1.1.1`，勘误版；1.1.0 的结果保留在 `docs/pmi/results/research-1.1.0.json`）或 `pmi-study-1.2.0`（`--import-report docs/pmi/results/research-1.2.0.json`，六问卡读它的通过数），版本不同页面不会显示它，命令会给出提示。导入只写 `pmi_reports` 表，不改原始数据。
 
 本机默认 Node 20 跑不了 `--experimental-strip-types`，上述命令都要用 Node 22（本次用 npx 提供的 v22.23.4），服务器上是 v22.23.3。
+
+资金费缺口（REST 每次只取最近 12 条，停机或上线前的日子会缺）：`cli.ts pmi --funding-from 2026-11-30 [--funding-to 2026-12-05]` 按时间段补，标为“事后取回”，只用于研究里的持仓成本。2026-12-09 已在服务器上补了 12/1–12/4。生产已开启 `PMI_ARCHIVE_ENABLED=1`、`PMI_MAX_DB_MB=2048`（同日），归档每天补进来后修订视图会补齐，实时决策记录不变。
 
 ## 请求路径与后台计算（2026-12-09 整改）
 
