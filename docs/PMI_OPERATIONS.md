@@ -23,7 +23,7 @@ node --experimental-strip-types scripts/research-data/pmi-review.ts
 
 ## 迁移与启用
 
-在 `src/lib/server/db.ts` 原14条 migration末尾追加第15、16条；旧 migration内容不变。第15条的新表为 pmi_metrics/pmi_bars/pmi_funding/pmi_sync_state/pmi_revisions/pmi_events/pmi_reports/pmi_locks；第16条追加 pmi_states（状态表，只保留引擎窗口 460 天内的行，只在 input_hash 变化时写入，任务时间记在 pmi_sync_state 的 `states:job`）。新旧schema升级和SQLite备份恢复有自动测试。既有 `/api/perp?coin=...` 完全不改，新接口是其子路径。
+在 `src/lib/server/db.ts` 原14条 migration末尾追加第15、16条；旧 migration内容不变。第15条的新表为 pmi_metrics/pmi_bars/pmi_funding/pmi_sync_state/pmi_revisions/pmi_events/pmi_reports/pmi_locks；第16条追加 pmi_states（状态表，只保留引擎窗口 460 天内的行，只在 input_hash 变化时写入，任务时间记在 pmi_sync_state 的 `states:job`）。第17条（2026-12-09 整改）追加 pmi_live_decisions（实时决策，只能追加，触发器拒绝 UPDATE）、pmi_states_replay（超出状态窗口的历史回放，最多保留 60 个时点），并给 pmi_states 加 state_hash、point 两列（状态单独哈希；图表用的精简点）。升级后第一次状态任务会把旧版本的状态行全部重写（版本键变成 `pmi-btc-1.0.0+pmi-confirm-1.2.0`）。新旧schema升级和SQLite备份恢复有自动测试。既有 `/api/perp?coin=...` 完全不改，新接口是其子路径。
 
 生产升级应使用原 `signallight` 发布目录/软链/健康检查流程，先备份，先在新发布目录构建和运行测试，再切换。当前没有正式发布标签；本分支是待评审版本。先在生产数据库备份副本上跑迁移和导入，再在明确的发布操作中切换。运行中热备使用 SQLite backup API，不能直接复制活跃的 `.db` 而遗漏WAL。
 
@@ -49,9 +49,18 @@ PMI每15分钟只访问 Binance公开BTCUSDT接口，独立失败记录、SQLite
 sudo signallight pmi --import-report docs/pmi/results/research.json
 ```
 
-导入的版本必须等于 `RULES.researchVersion`（当前 `pmi-study-1.1.0`），版本不同页面不会显示它，命令会给出提示。导入只写 `pmi_reports` 表，不改原始数据。
+导入的版本必须等于 `RULES.researchVersion`（当前 `pmi-study-1.1.1`，勘误版；1.1.0 的结果保留在 `docs/pmi/results/research-1.1.0.json`），版本不同页面不会显示它，命令会给出提示。导入只写 `pmi_reports` 表，不改原始数据。
 
 本机默认 Node 20 跑不了 `--experimental-strip-types`，上述命令都要用 Node 22（本次用 npx 提供的 v22.23.4），服务器上是 v22.23.3。
+
+## 请求路径与后台计算（2026-12-09 整改）
+
+- 网页请求**不运行 460 天引擎，也不扫描整张指标表**。状态窗口内（最近 95 天）读 pmi_states；后台还没算到最新时点时，显示最近一个已算出的时点并写明落后几小时；有数据修订还没重算时照常显示、标“后台会重算”（以前会整表失效、退回请求内重算）。
+- 超过 95 天的回放：请求返回 202 `status:"computing"`，后台子进程（`cli.ts pmi-replay <Unix秒>`，堆上限 512 MB）一次只算一个时点，排队最多 3 个，结果存 pmi_states_replay，页面 15 秒后自动重试。`PMI_REPLAY=0` 关闭（测试、只读预览）。
+- 数据覆盖摘要（`data:health`）由每小时状态任务算好存起来，页面只读；后台“PMI”页在还没有摘要时现算一次。
+- 即时价格每 20 秒最多请求一次交易所，失败也缓存 20 秒，并发请求共用同一次请求。
+- **实时决策记录**：状态任务算出当前时点、且离决策时间不超过 1 小时（`LIVE_MAX_LAG`）时，写一行 pmi_live_decisions；补算、追赶、归档补齐后的重算都不写。页面并列显示“当时的实时判断”和“按现有数据重算”。事件日志（pmi_events）改从这张表派生，在状态任务里紧接着写，不再由 15 分钟采样触发。**以后的前瞻验证只认这张表。**
+- 压测（本机生产构建、复制的本地库，不是生产服务器）：`scripts/research-data/pmi-load.ts`，结果 `docs/pmi/results/load-paced.json`（按访客节奏）和 `load-flood.json`（连续压满）。
 
 ## 接口与页面
 

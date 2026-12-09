@@ -381,6 +381,38 @@ const MIGRATIONS: string[] = [
     PRIMARY KEY (version, as_of)
   ) WITHOUT ROWID;
   `,
+  // 17: PMI live decisions, replay results and state hashes. pmi_states is a revised view that the job rewrites
+  // when archives fill in; pmi_live_decisions keeps what the job decided at the time, from the rows it had
+  // then, and a trigger refuses any update. Replays older than the state window are computed in a child
+  // process and kept in pmi_states_replay, so a request never runs the 460-day engine. pmi_states.point is
+  // the compact chart point of the row, so a 90-day series does not parse 2,160 full frames.
+  `
+  ALTER TABLE pmi_states ADD COLUMN state_hash TEXT;
+  ALTER TABLE pmi_states ADD COLUMN point TEXT;
+  CREATE TABLE pmi_live_decisions (
+    version TEXT NOT NULL,
+    as_of INTEGER NOT NULL,
+    written_at INTEGER NOT NULL,
+    input_hash TEXT NOT NULL,
+    state_hash TEXT NOT NULL,
+    data_revision TEXT NOT NULL,
+    frame TEXT NOT NULL,
+    state TEXT NOT NULL,
+    evidence TEXT NOT NULL,
+    PRIMARY KEY (version, as_of)
+  ) WITHOUT ROWID;
+  CREATE TRIGGER pmi_live_decisions_append_only BEFORE UPDATE ON pmi_live_decisions
+  BEGIN SELECT RAISE(ABORT, 'pmi_live_decisions is append-only'); END;
+  CREATE TABLE pmi_states_replay (
+    version TEXT NOT NULL,
+    as_of INTEGER NOT NULL,
+    computed_at INTEGER NOT NULL,
+    frame TEXT NOT NULL,
+    state TEXT NOT NULL,
+    series TEXT NOT NULL,
+    PRIMARY KEY (version, as_of)
+  ) WITHOUT ROWID;
+  `,
 ];
 
 let db: Database.Database | null = null;

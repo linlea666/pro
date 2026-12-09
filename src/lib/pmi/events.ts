@@ -1,38 +1,40 @@
 import { getDb } from "../server/db.ts";
-import { readState } from "./states.ts";
+import { readLive } from "./states.ts";
 import { evidence } from "./evidence.ts";
-import { RULES } from "./rules.ts";
+import { ENGINE_VERSION } from "./rules.ts";
 /**
- * Writes only state transitions. INSERT OR IGNORE keeps prior evidence immutable. Reads the stored hourly
- * state; when the hourly job has not produced this hour yet it writes nothing rather than recomputing the
- * whole window inside the 15-minute sync.
+ * Writes only state transitions, from the append-only live decisions: a recomputed or backfilled state never
+ * becomes an event. INSERT OR IGNORE keeps prior evidence immutable. The state job calls this right after it
+ * recorded the live decision, so the two cannot race; an hour the job did not decide on time writes nothing.
  */
 export function recordLatestEvent(asOf: number) {
   const d = getDb(),
-    stored = readState(asOf);
-  if (!stored) return false;
+    live = readLive(asOf);
+  if (!live) return false;
   const signature = JSON.stringify({
-    primary: stored.state.primary,
-    tags: stored.state.tags,
-    confirmed: stored.state.confirmedReversal,
+    primary: live.state.primary,
+    tags: live.state.tags,
+    confirmed: live.state.confirmedReversal,
   });
   const old = d
     .prepare(
       "SELECT data FROM pmi_events WHERE version=? ORDER BY as_of DESC LIMIT 1",
     )
-    .get(RULES.version) as { data: string } | undefined;
+    .get(ENGINE_VERSION) as { data: string } | undefined;
   if (old && JSON.parse(old.data).signature === signature) return false;
-  d.prepare("INSERT OR IGNORE INTO pmi_events VALUES (?,?,?,?)").run(
-    RULES.version,
-    stored.frame.asOf,
-    stored.inputHash,
-    JSON.stringify({
-      signature,
-      asOf: stored.frame.asOf,
-      state: stored.state,
-      evidence: evidence(stored.frame, stored.state),
-      missing: stored.frame.missing,
-    }),
+  return (
+    d.prepare("INSERT OR IGNORE INTO pmi_events VALUES (?,?,?,?)").run(
+      ENGINE_VERSION,
+      live.frame.asOf,
+      live.inputHash,
+      JSON.stringify({
+        signature,
+        asOf: live.frame.asOf,
+        decidedAt: live.writtenAt,
+        state: live.state,
+        evidence: evidence(live.frame, live.state),
+        missing: live.frame.missing,
+      }),
+    ).changes === 1
   );
-  return true;
 }

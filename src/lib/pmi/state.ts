@@ -1,5 +1,5 @@
-import type { Frame, MarketState, StateId } from "./types.ts";
-import { RULES } from "./rules.ts";
+import type { Candidate, Frame, MarketState, StateId } from "./types.ts";
+import { RULES, CONFIRM } from "./rules.ts";
 
 export type Tri = boolean | null;
 const and = (...v: Tri[]): Tri =>
@@ -625,24 +625,75 @@ export function classify(f: Frame): MarketState {
 
 /**
  * Pure transition layer shared by replay / research / live. A candidate cannot be confirmed retroactively.
- * Confirmation (CONFIRM.version): two consecutive 1h closes beyond the previous 24h extreme, with spot
- * order flow not reversed. Invalidation: a confirmed close below the candidate's sweep low (when there is
- * one) or below the lowest confirmed close since the candidate appeared.
+ *
+ * CONFIRM 1.2.0, per side (lower = S11, upper = S12, mirrored):
+ * - created when the S11 condition holds, no candidate is open on that side, and the condition has been
+ *   absent for at least CONFIRM.rearmHours since the previous candidate ended (the first one needs no wait);
+ * - confirmed at most once: two consecutive 1h closes beyond the previous 24h extreme with spot order flow
+ *   not reversed; the confirmation ends the candidate;
+ * - invalidated by a missing close or a close below its level (the lower of the creating close and its
+ *   sweep low);
+ * - expired when not confirmed within CONFIRM.ttlHours of its creation.
  */
 export function stateTimeline(frames: Frame[]) {
-  let lower: { floor: number } | null = null,
-    upper: { ceiling: number } | null = null;
+  const sides = {
+    lower: { open: null as Candidate | null, absent: Infinity },
+    upper: { open: null as Candidate | null, absent: Infinity },
+  };
   return frames.map((f) => {
     const s = classify(f),
       c = conditions(f);
-    if (lower && (f.price == null || f.price < lower.floor)) lower = null;
-    if (upper && (f.price == null || f.price > upper.ceiling)) upper = null;
-    if (!lower && s.tags.includes("S11") && f.price != null)
-      lower = { floor: Math.min(f.price, f.sweepLowLevel ?? Infinity) };
-    if (!upper && s.tags.includes("S12") && f.price != null)
-      upper = { ceiling: Math.max(f.price, f.sweepHighLevel ?? -Infinity) };
-    const longTurn = lower != null && f.breakUp === true && c.ss === false,
-      shortTurn = upper != null && f.breakDown === true && c.sb === false;
+    const step = (side: "lower" | "upper"): Candidate | null => {
+      const st = sides[side],
+        tag: StateId = side === "lower" ? "S11" : "S12";
+      const present = s.tags.includes(tag);
+      let shown: Candidate | null = null;
+      const end = (status: Candidate["status"]) => {
+        shown = { ...st.open!, status, endedAt: f.asOf };
+        st.open = null;
+        st.absent = present ? 0 : 1;
+      };
+      if (st.open) {
+        const beyond =
+          f.price == null ||
+          (side === "lower" ? f.price < st.open.level : f.price > st.open.level);
+        const turn =
+          side === "lower"
+            ? f.breakUp === true && c.ss === false
+            : f.breakDown === true && c.sb === false;
+        if (beyond) end("invalidated");
+        else if (turn) {
+          shown = { ...st.open, status: "confirmed", confirmedAt: f.asOf, endedAt: f.asOf };
+          st.open = null;
+          st.absent = present ? 0 : 1;
+        } else if (f.asOf >= st.open.expiresAt) end("expired");
+        else shown = st.open;
+        return shown;
+      }
+      if (present && f.price != null && st.absent >= CONFIRM.rearmHours) {
+        const level =
+          side === "lower"
+            ? Math.min(f.price, f.sweepLowLevel ?? Infinity)
+            : Math.max(f.price, f.sweepHighLevel ?? -Infinity);
+        st.open = {
+          id: `${tag}@${f.asOf}`,
+          side,
+          createdAt: f.asOf,
+          expiresAt: f.asOf + CONFIRM.ttlHours * 3600,
+          level,
+          status: "active",
+          confirmedAt: null,
+          endedAt: null,
+        };
+        return st.open;
+      }
+      st.absent = present ? 0 : st.absent + 1;
+      return null;
+    };
+    const lower = step("lower"),
+      upper = step("upper");
+    const longTurn = lower?.status === "confirmed",
+      shortTurn = upper?.status === "confirmed";
     if (longTurn) {
       s.confirmedReversal = true;
       if (!s.tags.includes("S11")) s.tags.push("S11");
@@ -656,6 +707,7 @@ export function stateTimeline(frames: Frame[]) {
       s.conflicts.push("下方与上方反转候选同时确认");
     } else if (longTurn) s.primary = "S11";
     else if (shortTurn) s.primary = "S12";
+    s.candidates = { lower, upper };
     return s;
   });
 }

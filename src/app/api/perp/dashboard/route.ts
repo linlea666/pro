@@ -14,7 +14,9 @@ export const GET = withRoute("pmi-dashboard", async (req: NextRequest) => {
       { status: 400 },
     );
   }
-  return Response.json(await dashboardLive(q.asOf, q.outcome, q.replay), {
+  const body = await dashboardLive(q.asOf, q.outcome, q.replay);
+  return Response.json(body, {
+    status: body.status === "computing" ? 202 : 200,
     headers: { "cache-control": "no-store" },
   });
 });

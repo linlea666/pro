@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import { createHash } from "node:crypto";
 import { getDb } from "../../src/lib/server/db.ts";
-import { dataHealth } from "../../src/lib/pmi/adapters.ts";
+import { refreshDataHealth } from "../../src/lib/pmi/adapters.ts";
 import { unzipSingle } from "../../src/lib/data/archive.ts";
 import {
   classifyRow,
@@ -313,7 +313,7 @@ const report = {
   coverage,
   failures,
   crossCheck,
-  health: dataHealth(),
+  health: refreshDataHealth(),
   availability: "采样/收盘/结算+15min estimated；不是实际历史发布时间",
   rawArchiveManifestHash: createHash("sha256")
     .update(JSON.stringify(manifest))

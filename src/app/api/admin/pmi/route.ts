@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/lib/server/db";
 import { requireAdmin } from "@/lib/server/guard";
 import { withRoute } from "@/lib/server/route";
-import { dataHealth } from "@/lib/pmi/adapters";
+import { dataHealth, refreshDataHealth } from "@/lib/pmi/adapters";
 import { stateFreshness } from "@/lib/pmi/states";
 import { RULES } from "@/lib/pmi/rules";
 
@@ -28,7 +28,8 @@ export const GET = withRoute("admin.pmi", async () => {
     researchVersion: RULES.researchVersion,
     enabled: process.env.PMI_ENABLED === "1",
     archiveEnabled: process.env.PMI_ARCHIVE_ENABLED === "1",
-    health: dataHealth(),
+    // admin only: scan once when the state job has not stored a summary yet
+    health: dataHealth() ?? refreshDataHealth(),
     states: stateFreshness(),
     storage,
     sync: d

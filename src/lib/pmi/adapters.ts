@@ -25,17 +25,28 @@ export function readFunding(from: number, to: number): Funding[] {
 /**
  * Raw-only adapter: no legacy analyses or fallback exchanges. Indexed, bounded reads.
  *
- * Source priority for one hourly sample: an archive row wins for an hour that already has one, and REST rows
- * only fill hours the archive has not reached. Both stay in the database and the row that was used carries
- * its own origin, so one series never silently mixes the two sources.
+ * Source priority: within one 15-minute slot an archive row wins over a REST row. Both stay in the database
+ * and the row that was used carries its own origin, so one series never silently mixes the two sources.
+ *
+ * The hourly reduction only drops rows no frame can use, and never decides availability itself: that is
+ * computeFrames()' job, at each decision time. Within an hour it keeps the latest archive slot (an archive
+ * row is available at slot + delay, so it is usable by every frame that can reach it) plus every REST row
+ * after it, because a REST row is known only from its receipt time and the newest one may not be known yet
+ * at the decision time while an earlier one is (pmi-btc-1.0.0 kept only the newest row and lost the hour).
  */
 export function readRaw(from: number, to: number, hourly = false): RawInput {
   const d = getDb();
   const metricSql = hourly
-    ? `SELECT source,symbol,metric,period_sec period,observed_at t,available_at availableAt,value,long_share long,short_share short,origin,availability,quality,raw_ref rawRef FROM (
-       SELECT *, ROW_NUMBER() OVER (PARTITION BY metric,((observed_at+3599)/3600) ORDER BY (origin='archive') DESC, observed_at DESC) rn
-       FROM pmi_metrics WHERE source='binance-futures' AND symbol='BTCUSDT' AND observed_at>=? AND observed_at<=? AND metric IN ('allRatio','topAccountRatio','topPositionRatio','oi')
-       ) WHERE rn=1 ORDER BY observed_at`
+    ? `WITH slot AS (
+         SELECT *, ROW_NUMBER() OVER (PARTITION BY metric,observed_at ORDER BY (origin='archive') DESC) rn
+         FROM pmi_metrics WHERE source='binance-futures' AND symbol='BTCUSDT' AND observed_at>=? AND observed_at<=? AND metric IN ('allRatio','topAccountRatio','topPositionRatio','oi')
+       ), hour AS (
+         SELECT *, MAX(CASE WHEN origin='archive' THEN observed_at END) OVER (PARTITION BY metric,((observed_at+3599)/3600)) archived
+         FROM slot WHERE rn=1
+       )
+       SELECT source,symbol,metric,period_sec period,observed_at t,available_at availableAt,value,long_share long,short_share short,origin,availability,quality,raw_ref rawRef
+       FROM hour WHERE (origin='archive' AND observed_at=archived) OR (origin!='archive' AND (archived IS NULL OR observed_at>archived))
+       ORDER BY observed_at`
     : "SELECT source,symbol,metric,period_sec period,observed_at t,available_at availableAt,value,long_share long,short_share short,origin,availability,quality,raw_ref rawRef FROM pmi_metrics WHERE source='binance-futures' AND symbol='BTCUSDT' AND observed_at>=? AND observed_at<=? ORDER BY observed_at,origin";
   const metrics = d.prepare(metricSql).all(from, to) as Observation[];
   const funding = readFunding(from, to);
@@ -46,18 +57,27 @@ export function readRaw(from: number, to: number, hourly = false): RawInput {
     funding,
   };
 }
-type Health = ReturnType<typeof scanHealth>;
-let health: Health | null = null,
-  healthAt = 0;
-/** Aggregating 1.1M rows on every request is the single most expensive read on the page; 60 seconds is plenty. */
-export function dataHealth() {
-  if (health && Date.now() - healthAt < 60_000) return health;
-  health = scanHealth();
-  healthAt = Date.now();
-  return health;
+export type Health = ReturnType<typeof scanHealth> & { scannedAt: number };
+/**
+ * The coverage summary the page and the admin panel show. Aggregating 1.1M metric rows takes seconds and
+ * better-sqlite3 is synchronous, so a scan inside a request blocked every page of the site once a minute;
+ * the hourly state job (a child process) scans and stores it, and requests only read the stored copy.
+ */
+export function dataHealth(): Health | null {
+  const row = getDb()
+    .prepare("SELECT detail FROM pmi_sync_state WHERE key='data:health'")
+    .get() as { detail: string } | undefined;
+  return row ? (JSON.parse(row.detail) as Health) : null;
 }
-export function resetDataHealth() {
-  health = null;
+/** Scan now and store the result. Heavy: the state job and the command line call it, never a request. */
+export function refreshDataHealth(): Health {
+  const health = { ...scanHealth(), scannedAt: Math.floor(Date.now() / 1000) };
+  getDb()
+    .prepare(
+      "INSERT INTO pmi_sync_state VALUES ('data:health','ok',?,?) ON CONFLICT(key) DO UPDATE SET status=excluded.status,updated_at=excluded.updated_at,detail=excluded.detail",
+    )
+    .run(health.scannedAt, JSON.stringify(health));
+  return health;
 }
 function scanHealth() {
   const d = getDb();

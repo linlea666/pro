@@ -181,10 +181,27 @@ export interface ReversalItem {
   side: ReversalSide;
   detail: string;
 }
+/**
+ * One S11 (lower) or S12 (upper) reversal candidate as an event (CONFIRM 1.2.0). `status` is its standing at
+ * this frame; a candidate that ended on this frame is still shown once, with the reason it ended.
+ */
+export interface Candidate {
+  id: string;
+  side: "lower" | "upper";
+  createdAt: number;
+  expiresAt: number;
+  /** Close beyond which it is invalidated: the lower of the creating close and its sweep low (mirrored above). */
+  level: number;
+  status: "active" | "confirmed" | "invalidated" | "expired";
+  confirmedAt: number | null;
+  endedAt: number | null;
+}
 export interface MarketState {
   primary: StateId | "unknown" | "conflict";
   tags: StateId[];
   confirmedReversal: boolean;
+  /** Absent on states stored before CONFIRM 1.2.0. */
+  candidates?: { lower: Candidate | null; upper: Candidate | null };
   accountCrowding: string;
   positioningDivergence: string;
   oiCycle: string;

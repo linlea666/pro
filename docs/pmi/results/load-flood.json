@@ -1,0 +1,166 @@
+{
+  "measuredAt": "2026-12-09T12:38:10.934Z",
+  "base": "http://localhost:3101",
+  "seconds": 30,
+  "note": "本机生产构建、复制出的本地数据库、SL_BACKGROUND_JOBS=0；不是生产服务器实测。",
+  "phases": [
+    {
+      "phase": "existing endpoints alone",
+      "concurrency": 0,
+      "existing": {
+        "n": 95344,
+        "p50": 1.238666999997804,
+        "p95": 2.1089170000013837,
+        "max": 1917.134708999998,
+        "ok": 95344,
+        "computing202": 0,
+        "limited429": 0,
+        "errors": 0
+      },
+      "server": {
+        "samples": 60,
+        "rssMbMax": 158.640625,
+        "rssMbP50": 142.0625,
+        "cpuP50": 119.4,
+        "cpuMax": 140.6
+      }
+    },
+    {
+      "phase": "existing endpoints + 5 PMI clients",
+      "concurrency": 5,
+      "existing": {
+        "n": 12819,
+        "p50": 1.3546669999996084,
+        "p95": 43.12475000000268,
+        "max": 4320.675999999992,
+        "ok": 12819,
+        "computing202": 0,
+        "limited429": 0,
+        "errors": 0
+      },
+      "perp": {
+        "n": 3967,
+        "p50": 30.137833000000683,
+        "p95": 65.74766700000328,
+        "max": 1883.1597080000065,
+        "ok": 2641,
+        "computing202": 1326,
+        "limited429": 0,
+        "errors": 0
+      },
+      "perpOlderThanWindow": {
+        "n": 1336,
+        "p50": 26.44191700000374,
+        "p95": 61.59887499999604,
+        "max": 108.72700000000623,
+        "ok": 10,
+        "computing202": 1326,
+        "limited429": 0,
+        "errors": 0
+      },
+      "server": {
+        "samples": 60,
+        "rssMbMax": 192.59375,
+        "rssMbP50": 161.21875,
+        "cpuP50": 103.1,
+        "cpuMax": 126
+      }
+    },
+    {
+      "phase": "existing endpoints + 20 PMI clients",
+      "concurrency": 20,
+      "existing": {
+        "n": 3647,
+        "p50": 1.5204170000070008,
+        "p95": 162.86654199998884,
+        "max": 2392.8764999999985,
+        "ok": 3647,
+        "computing202": 0,
+        "limited429": 0,
+        "errors": 0
+      },
+      "perp": {
+        "n": 3891,
+        "p50": 134.88579200000095,
+        "p95": 274.9124589999992,
+        "max": 1754.1225419999973,
+        "ok": 2625,
+        "computing202": 1266,
+        "limited429": 0,
+        "errors": 0
+      },
+      "perpOlderThanWindow": {
+        "n": 1289,
+        "p50": 130.96983400000317,
+        "p95": 270.03949999999895,
+        "max": 1407.9426669999957,
+        "ok": 23,
+        "computing202": 1266,
+        "limited429": 0,
+        "errors": 0
+      },
+      "server": {
+        "samples": 60,
+        "rssMbMax": 180.671875,
+        "rssMbP50": 153.328125,
+        "cpuP50": 100.7,
+        "cpuMax": 119.1
+      }
+    },
+    {
+      "phase": "existing endpoints + 50 PMI clients",
+      "concurrency": 50,
+      "existing": {
+        "n": 286,
+        "p50": 70.85537499998463,
+        "p95": 377.5575830000016,
+        "max": 13830.883124999993,
+        "ok": 286,
+        "computing202": 0,
+        "limited429": 0,
+        "errors": 0
+      },
+      "perp": {
+        "n": 3192,
+        "p50": 269.23883399998886,
+        "p95": 1175.7972090000112,
+        "max": 9973.140707999992,
+        "ok": 2151,
+        "computing202": 1041,
+        "limited429": 0,
+        "errors": 0
+      },
+      "perpOlderThanWindow": {
+        "n": 1059,
+        "p50": 250.49225000001024,
+        "p95": 589.748540999979,
+        "max": 8973.878459,
+        "ok": 18,
+        "computing202": 1041,
+        "limited429": 0,
+        "errors": 0
+      },
+      "server": {
+        "samples": 60,
+        "rssMbMax": 170.5,
+        "rssMbP50": 154.796875,
+        "cpuP50": 101.5,
+        "cpuMax": 123.4
+      }
+    }
+  ],
+  "existingP95Increase": [
+    {
+      "concurrency": 5,
+      "ratio": 19.4487658831402
+    },
+    {
+      "concurrency": 20,
+      "ratio": 76.2275732045794
+    },
+    {
+      "concurrency": 50,
+      "ratio": 178.02913343661885
+    }
+  ]
+}

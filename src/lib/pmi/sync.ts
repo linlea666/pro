@@ -40,16 +40,22 @@ export function missingSlots(metric: Metric, from: number, to: number) {
 
 type Fetched = { rows: Observation[]; rejected: number };
 
-async function fetchMetric(
+/**
+ * A REST row is known from the moment its response has been received and parsed, never earlier: the receipt
+ * time is taken after `get` resolves (which includes the JSON parse), so a slow response cannot make a row
+ * look available at a decision time it missed.
+ */
+export async function fetchMetric(
   get: (path: string) => Promise<unknown>,
   endpoint: string,
   metric: Metric,
   query: string,
-  received: number,
+  clock: () => number = () => Math.floor(Date.now() / 1000),
 ): Promise<Fetched> {
   const rows = (await get(
     `${host}/futures/data/${endpoint}?symbol=BTCUSDT&period=15m&${query}`,
   )) as Record<string, unknown>[];
+  const received = clock();
   if (!Array.isArray(rows)) throw new Error("not array");
   const out: Observation[] = [];
   let rejected = 0;
@@ -131,15 +137,15 @@ export async function syncLive() {
       ["openInterestHist", "oi"],
     ] as const) {
       await task(endpoint, async () => {
-        const received = Math.floor(Date.now() / 1000);
-        const gaps = missingSlots(metric, received - GAP_HOURS * 3600, received);
+        const started = Math.floor(Date.now() / 1000);
+        const gaps = missingSlots(metric, started - GAP_HOURS * 3600, started);
         // The regular pull covers the newest 8 samples (2 hours). Anything wider is a hole left by a stop,
         // and is asked for in one bounded request that fills the most recent part first.
         const query =
           gaps.length > 8
             ? `limit=${GAP_LIMIT}&startTime=${Math.max(gaps[0], gaps.at(-1)! - (GAP_LIMIT - 1) * 900) * 1000}&endTime=${gaps.at(-1)! * 1000}`
             : "limit=8";
-        const got = await fetchMetric(get, endpoint, metric, query, received);
+        const got = await fetchMetric(get, endpoint, metric, query);
         const rows = storeMetrics(got.rows);
         syncState(`live:gap:${endpoint}`, gaps.length > 8 ? "partial" : "ok", {
           missing: gaps.length,
@@ -275,8 +281,6 @@ export function startPmi() {
     try {
       const r = await syncLive();
       logger.info("datasource", "PMI BTC 公开原始数据采样", r);
-      const { recordLatestEvent } = await import("./events.ts");
-      recordLatestEvent(Math.floor(Date.now() / 1000));
     } catch (e) {
       logger.warn("datasource", "PMI 采样失败", {
         error: (e as Error).message,

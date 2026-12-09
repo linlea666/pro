@@ -4,7 +4,7 @@
  */
 export const RULES = Object.freeze({
   version: "pmi-btc-1.0.0",
-  researchVersion: "pmi-study-1.1.0",
+  researchVersion: "pmi-study-1.1.1",
   delay: 900,
   hour: 3600,
   ratioAge: 1800,
@@ -35,10 +35,28 @@ export const RULES = Object.freeze({
  * decides when a candidate may be labelled as a confirmed local turn, never which state applies.
  */
 export const CONFIRM = Object.freeze({
-  version: "pmi-confirm-1.1.0",
+  /**
+   * 1.2.0 (2026-12-09): a candidate is one event with an id, a creation time and an expiry. It is confirmed
+   * at most once, ends on confirmation, invalidation or expiry, and a new one on the same side needs the
+   * candidate condition to have been absent for `rearmHours` first. 1.1.0 kept a candidate alive until
+   * price broke it and re-confirmed it every hour the breakout held. The two hour counts are fixed before
+   * any run: the 72-hour horizon and RULES.eventExitHours, never fitted to a case.
+   */
+  version: "pmi-confirm-1.2.0",
   /** Two consecutive 1h closes beyond the previous 24h extreme, spot order flow not reversed. */
   bars: 2,
+  ttlHours: 72,
+  rearmHours: 4,
 });
+
+/** What a stored state was computed with: a state can change while the frame stays the same. */
+export const ENGINE_VERSION = `${RULES.version}+${CONFIRM.version}`;
+
+/**
+ * A live decision is recorded only when the job computed it within this many seconds of its decision time;
+ * anything later is a recomputation and stays in pmi_states, never in the live log.
+ */
+export const LIVE_MAX_LAG = 3600;
 
 /**
  * Display-only parameters. Nothing here may be read by features.ts / state.ts / evidence.ts:
@@ -76,7 +94,7 @@ export const LABELS = {
 export const PLAIN = {
   rank: {
     term: "历史分位",
-    plain: "和过去 365 天自己的同类读数比，现在排第几。95% 表示比过去 95% 的时间都高。",
+    plain: "和自己过去的同类读数比，现在排第几。目标是过去 365 天；历史不够时用实际已有的天数（至少 90 天），页面会写出实际用了多少天。95% 表示比这段时间里 95% 的时候都高。",
     formula: "rank=(#past<x+0.5*#past=x)/n，只用更早的样本",
   },
   z: {

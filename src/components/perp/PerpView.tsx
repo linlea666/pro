@@ -1,8 +1,9 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import type { Dashboard, SeriesPoint } from "@/lib/pmi/page";
+import type { Dashboard, Pending, SeriesPoint } from "@/lib/pmi/page";
 import type { Account } from "@/lib/pmi/types";
-import { DISPLAY, LABELS, PLAIN, QUADRANT_LABELS } from "@/lib/pmi/rules";
+import { DISPLAY, LABELS, PLAIN, QUADRANT_LABELS, RULES } from "@/lib/pmi/rules";
+import { rankWindow } from "@/lib/pmi/display";
 import { marginCost } from "@/lib/pmi/math";
 import { LinkedChart } from "./LinkedChart";
 const num = (n: number | null | undefined, d = 2) =>
@@ -23,6 +24,11 @@ const time = (t: number | null | undefined) =>
 const tiny = (v: number | null | undefined, threshold: number) =>
   v != null && Number.isFinite(v) && Math.abs(v) < threshold;
 const box = "rounded-2xl border border-line bg-panel p-4 sm:p-5";
+const ENGINE_FROM = {
+  table: "已存储状态表",
+  lagging: "状态表最近一个已算出的时点（后台还没算到这个时点）",
+  replay: "后台为这个历史时点单独计算的结果",
+} as const;
 const SIDE_TEXT = {
   support: "支持",
   against: "反对",
@@ -105,7 +111,7 @@ function AccountCard({
       <p className="mt-2 text-sm text-ink-2">
         {value.rank.value == null
           ? "历史不足，暂不判断是否极端"
-          : `历史第 ${num(value.rank.value * 100, 1)} 百分位；过去 365 天中位数 ${pct(value.rank.median)}`}
+          : `和${rankWindow(value.rank, RULES.rankDays)}比排第 ${num(value.rank.value * 100, 1)} 百分位；这段时间的中位数 ${pct(value.rank.median)}`}
       </p>
       <Term k="rank" pro={pro} />
       <p className="mt-3 text-xs leading-5 text-ink-3">
@@ -207,7 +213,8 @@ export function PerpView() {
     [asOf, setAsOf] = useState<number | null>(null),
     [date, setDate] = useState<string>(CASE_DAYS[0][1]),
     [days, setDays] = useState(7),
-    [outcome, setOutcome] = useState(false);
+    [outcome, setOutcome] = useState(false),
+    [waiting, setWaiting] = useState<Pending | null>(null);
   const refresh = useCallback(
     async (signal?: AbortSignal) => {
       setLoading(true);
@@ -222,9 +229,13 @@ export function PerpView() {
         if (res.some((r) => !r.ok))
           throw new Error("请求失败或请求过于频繁，请稍后重试。");
         const [d, s, r] = await Promise.all(res.map((x) => x.json()));
+        // nothing stored for this point yet: the server queued it instead of computing in the request
+        const wait = [d, s].find((x) => x.status === "computing") as Pending | undefined;
+        setWaiting(wait ?? null);
+        setStudy(r);
+        if (wait) return;
         setData(d);
         setPoints(s.points);
-        setStudy(r);
       } catch (e) {
         if ((e as Error).name !== "AbortError")
           setError(
@@ -239,8 +250,14 @@ export function PerpView() {
     [asOf, days, outcome],
   );
   useEffect(() => {
+    if (!waiting || waiting.replay === "disabled") return;
+    const id = setTimeout(() => void refresh(), waiting.retryAfterSec * 1000);
+    return () => clearTimeout(id);
+  }, [waiting, refresh]);
+  useEffect(() => {
     setData(null);
     setPoints([]);
+    setWaiting(null);
     const c = new AbortController();
     void refresh(c.signal);
     const id =
@@ -334,7 +351,12 @@ export function PerpView() {
           </button>
         </div>
       )}
-      {loading && !data && (
+      {waiting && !data && (
+        <p role="status" className={box}>
+          {waiting.reason}
+        </p>
+      )}
+      {loading && !data && !waiting && (
         <p role="status" className={box}>
           正在读取 BTC 独立历史数据并核查证据…
         </p>
@@ -904,7 +926,12 @@ export function PerpView() {
             。数据缺失不代表数值为零。最新接口可能落后于真实行情。
           </p>
           <p className="mt-2 text-sm text-ink-2">
-            状态来源：{data.engine.from === "table" ? "已存储状态表" : "按需重算"}；状态表{" "}
+            状态来源：{ENGINE_FROM[data.engine.from]}
+            {data.engine.pendingRevision && "（之后有数据修订，后台会重算）"}；
+            {data.live
+              ? `这个小时当时的实时判断（${time(data.live.decidedAt)} 记录）为「${LABELS[data.live.primary]}」${data.live.same ? "，和现在显示的一致" : "，之后数据补齐后的判断和它不同，以上方为准、两者都保留"}`
+              : "这个小时没有当时的实时判断记录（当时后台没有按时运行，或时点早于开始记录），上方是按现有数据重算的结果"}
+            ；状态表{" "}
             {data.engine.freshness.rows} 行，最新时点{" "}
             {time(data.engine.freshness.latestAsOf)}，落后{" "}
             {data.engine.freshness.behindHours == null

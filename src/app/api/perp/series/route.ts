@@ -14,12 +14,12 @@ export const GET = withRoute("pmi-series", (req: NextRequest) => {
       { status: 400 },
     );
   }
+  const body = series(q.asOf, q.days, q.points);
   return Response.json(
+    { source: "binance-futures", symbol: "BTCUSDT", ...body },
     {
-      source: "binance-futures",
-      symbol: "BTCUSDT",
-      points: series(q.asOf, q.days, q.points),
+      status: body.status === "computing" ? 202 : 200,
+      headers: { "cache-control": "no-store" },
     },
-    { headers: { "cache-control": "no-store" } },
   );
 });

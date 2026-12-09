@@ -95,13 +95,19 @@ export function trials(frames: Frame[], states: MarketState[]): Trial[] {
         "仓位退出与费率回落，按拥挤分组",
         (f, i) => {
           const prev = frames[i - 24]?.funding?.f8;
+          // study 1.2.0 fix: the mirror groups on the short side (long share <= 20%), and an hour without
+          // an account reading belongs to neither group (1.1.0 used long >= 80% for both sides and put a
+          // missing reading into the "not crowded" group)
+          const long = f.accounts.all.share?.long;
+          if (long == null) return false;
+          const crowded = dir === 1 ? long >= 0.8 : long <= 0.2;
           return (
             f.local === (dir === 1 ? "down" : "up") &&
             conditions(f).reduce === true &&
             f.funding?.f8 != null &&
             prev != null &&
             (dir === 1 ? f.funding.f8 < prev : f.funding.f8 > prev) &&
-            (f.accounts.all.share?.long ?? 0) >= 0.8 === crowd
+            crowded === crowd
           );
         },
       );

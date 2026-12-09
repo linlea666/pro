@@ -89,6 +89,7 @@
 - `scripts/`：`install.sh`、`update.sh`、`rollback.sh`、`common.sh`、`signallight` 管理命令、`diagnose.sh`（体检报告）、`cli.ts`；`research-data/build.ts` 从 Binance 公开归档建本地研究库（云端容器用）。
 - `research/`：离线实验 E1–E9（现货数据，已定不重跑），不参与构建，说明见 `research/README.md`。新的研究用 `src/lib/research/`。
 - `relay/`（2026-11-14，未部署）：**KOLCue 远程数据源插件**（协议 kolcue-relay/1，规格是 KOLCue 给的 RELAY-PLUGIN.md），轮询 cryptostrategyget.com 的币安带单员持仓 / 成交 / 历史仓位，签名 POST 接口 + `/v1/stream` SSE 给 KOLCue。和网站**完全独立**：自己的 package.json、依赖、测试（`cd relay && npm test`）、SQLite（`/var/lib/kolcue-relay`）、systemd 服务 `kolcue-relay` 和管理命令 `sudo kolcue-relay status|logs|update|secret`；根 `tsconfig.json` 排除 `relay`，CI 单独一个 job；两边互不 import。用户定和网站同一台服务器、资源优先给插件（服务设 `CPUWeight/IOWeight=500`、`Nice=-5`、`OOMScoreAdjust=-800`）。说明见 `relay/README.md`。
+- BTC 合约博弈 PMI（`src/lib/pmi/`、页面 `/perp`、`/api/perp/*`、迁移 15–17，分支 `codex/btc-pmi`，**未部署**；开关 `PMI_ENABLED` / `PMI_ARCHIVE_ENABLED` 默认关；运维见 `docs/PMI_OPERATIONS.md`，规格 `docs/pmi/SPEC_V1.md`，研究登记 `docs/pmi/RESEARCH_REGISTRATION.md`）：独立引擎，不 import 原有分析模块（测试强制）。2026-12-09 按外部审查整改 P0 / P1（`docs/pmi/FIXES.md`）：实时决策只追加存 `pmi_live_decisions`（以后的前瞻验证只认它）；网页请求不跑 460 天引擎、不扫整张指标表，超出 95 天的回放由子进程 `cli.ts pmi-replay` 算；S11/S12 候选有编号、72 小时有效期、只确认一次（`CONFIRM` 1.2.0）；研究勘误 `pmi-study-1.1.1`（回顾性 0 通过、前瞻 0 通过；S11 六年 0 小时、S12 1 小时，BTC 空头账户从未到 80%）。待做：P2 研究整改（1.2.0：漂移敏感性、80% 多头拆假设、5m/15m/1h 入场、风险终点、审计、前瞻协议）、P3 六维描述引擎、P4 新手六问卡。
 
 ## 工作约定
 - **引擎上的任何改动（规则、参数、新方法），都要先用成绩单或离线实验证明比现在好再上线。** 标准：至少好 0.1R，并且在 BTC / ETH 和前半段 / 后半段上方向一致，比较时要有随机对照。页面上不说数据支撑不了的话。

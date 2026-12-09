@@ -39,6 +39,7 @@
  *                                 --sync 采一次实时数据，--backfill 补归档，--states 立刻算一次状态，
  *                                 --import-report 把本地生成的研究报告写进数据库
  *   pmi-job                      internal: compute and store the hourly states; the scheduler runs it as a child
+ *   pmi-replay <unix>            internal: compute one replay point older than the state window, as a child
  *   flows [--sync]                the ETF 买盘 page: the latest ETF flow and its ranks, the stablecoin supply line, today's
  *                                 premarket premium Z and the Z table; --sync downloads the stablecoin supply, the flows
  *                                 and the hourly premium history first
@@ -636,7 +637,7 @@ async function main() {
     }
     case "pmi": {
       const { RULES } = await import("../src/lib/pmi/rules.ts");
-      const { dataHealth } = await import("../src/lib/pmi/adapters.ts");
+      const { refreshDataHealth } = await import("../src/lib/pmi/adapters.ts");
       const { stateFreshness, computeAndStoreStates } = await import("../src/lib/pmi/states.ts");
       const { importReport } = await import("../src/lib/pmi/report.ts");
       const bj = (t: number | null | undefined) => (t == null ? "—" : new Date((t + 8 * 3600) * 1000).toISOString().slice(0, 16).replace("T", " "));
@@ -667,7 +668,7 @@ async function main() {
         if (r.id !== RULES.researchVersion)
           console.log(`! 页面读取的报告版本是 ${RULES.researchVersion}，导入的版本不同，页面不会显示它`);
       }
-      const h = dataHealth();
+      const h = refreshDataHealth();
       console.log(`\nPMI（合约博弈）BTCUSDT：规则 ${RULES.version}，研究 ${RULES.researchVersion}`);
       console.log(`采集：实时${process.env.PMI_ENABLED === "1" ? "已开启" : "未开启（PMI_ENABLED≠1）"}，归档回补${process.env.PMI_ARCHIVE_ENABLED === "1" ? "已开启" : "未开启"}`);
       console.log("指标                 来源      条数       最早              最新");
@@ -688,8 +689,21 @@ async function main() {
     }
     case "pmi-job": {
       const { computeAndStoreStates } = await import("../src/lib/pmi/states.ts");
+      const { recordLatestEvent } = await import("../src/lib/pmi/events.ts");
+      const { refreshDataHealth } = await import("../src/lib/pmi/adapters.ts");
       const r = computeAndStoreStates();
-      console.log(`PMI 状态计算完成：${r.frames} 个时点，写入 ${r.written} 行，保留 ${r.stored} 行`);
+      // the page only reads this stored summary; scanning it in a request blocked the whole site
+      refreshDataHealth();
+      // right after the live decision, in the same process: the 15-minute sync used to race the job here
+      recordLatestEvent(r.point);
+      console.log(`PMI 状态计算完成：${r.frames} 个时点，写入 ${r.written} 行，保留 ${r.stored} 行，${r.live ? "已记入实时决策" : `未记入实时决策（晚了 ${r.lagSec} 秒或已有记录）`}`);
+      break;
+    }
+    case "pmi-replay": {
+      const { computeAndStoreReplay } = await import("../src/lib/pmi/states.ts");
+      const at = Number(rest[0]);
+      if (!Number.isSafeInteger(at)) throw new Error("用法：cli.ts pmi-replay <Unix 秒>");
+      console.log(computeAndStoreReplay(at) ? "PMI 历史回放已保存" : "PMI 历史回放：该时点没有可算的数据");
       break;
     }
     default:

@@ -26,8 +26,11 @@ import {
 import { computeFrames } from "../src/lib/pmi/features.ts";
 import { classify, conditions, stateEvents, stateTimeline } from "../src/lib/pmi/state.ts";
 import { evidence, reversalWatch } from "../src/lib/pmi/evidence.ts";
-import { RULES, CONFIRM } from "../src/lib/pmi/rules.ts";
+import { rankWindow } from "../src/lib/pmi/display.ts";
+import { RULES, CONFIRM, ENGINE_VERSION, PLAIN } from "../src/lib/pmi/rules.ts";
+const PLAIN_RANK: string = PLAIN.rank.plain;
 import {
+  trials,
   evaluateTrade,
   firstTouch,
   bhAdjust,
@@ -42,6 +45,7 @@ import type {
   RawInput,
 } from "../src/lib/pmi/types.ts";
 process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "pmi-"));
+process.env.PMI_REPLAY = "0";
 const { migrate, SCHEMA_VERSION, getDb } =
   await import("../src/lib/server/db.ts");
 const { storeMetrics, storeBars, storeFunding } =
@@ -51,15 +55,22 @@ const {
   researchReport,
   dashboard,
   realtimePrice,
+  series,
 } = await import("../src/lib/pmi/page.ts");
-const { acquireLease, missingSlots } = await import("../src/lib/pmi/sync.ts");
-const { readRaw, readBars, readFunding } = await import("../src/lib/pmi/adapters.ts");
+const { acquireLease, missingSlots, fetchMetric } = await import("../src/lib/pmi/sync.ts");
+const { readRaw, readBars, readFunding, dataHealth, refreshDataHealth } = await import("../src/lib/pmi/adapters.ts");
 const {
   computeAndStoreStates,
   readState,
   pointOf,
   inputHash,
   stateJobDue,
+  readLive,
+  computeAndStoreReplay,
+  readReplay,
+  readStates,
+  readPoints,
+  seriesPoint,
 } = await import("../src/lib/pmi/states.ts");
 const { importReport } = await import("../src/lib/pmi/report.ts");
 const { recordLatestEvent } = await import("../src/lib/pmi/events.ts");
@@ -874,11 +885,13 @@ test("T13 the PMI migrations leave every older table's structure and rows alone"
       "pmi_bars",
       "pmi_events",
       "pmi_funding",
+      "pmi_live_decisions",
       "pmi_locks",
       "pmi_metrics",
       "pmi_reports",
       "pmi_revisions",
       "pmi_states",
+      "pmi_states_replay",
       "pmi_sync_state",
     ],
   );
@@ -1008,16 +1021,20 @@ test("T10 importing a research report is idempotent and refuses a report without
 
 test("T14 hourly states are computed once, stored, and read back without recomputing", () => {
   const now = 1_700_000_000;
-  const first = computeAndStoreStates(now);
+  // the job runs two minutes after the decision time: on time, so it is also the live decision
+  const first = computeAndStoreStates(now, pointOf(now) + 120);
   assert.ok(first.frames > 11000);
   assert.ok(first.stored > 2200 && first.stored < 2300);
   assert.equal(first.written, first.stored);
+  assert.equal(first.live, true);
   const stored = readState(now);
   assert.ok(stored);
   assert.equal(stored.frame.asOf, pointOf(now));
   assert.equal(stored.inputHash, inputHash(stored.frame));
-  // the same input recomputed writes nothing
-  assert.equal(computeAndStoreStates(now).written, 0);
+  // the same input recomputed writes nothing, and the live decision is not written twice
+  const again = computeAndStoreStates(now, pointOf(now) + 240);
+  assert.equal(again.written, 0);
+  assert.equal(again.live, false);
   // the event log reads the table instead of running the engine
   assert.equal(recordLatestEvent(now), true);
   assert.equal(recordLatestEvent(now), false);
@@ -1027,6 +1044,8 @@ test("T14 hourly states are computed once, stored, and read back without recompu
 
 test("T14 the dashboard carries six observations per side and a live price that stays out of the state", async () => {
   const body = dashboard(1_700_000_000);
+  assert.notEqual(body.status, "computing");
+  if (body.status === "computing") return;
   assert.equal(body.realtime.price, null);
   assert.equal(body.reversal.long.length, 6);
   assert.equal(body.reversal.short.length, 6);
@@ -1167,4 +1186,281 @@ test("T15 an archive bar replaces a REST bar that arrived first", () => {
     100,
   );
   assert.equal(revisions(), before + 1);
+});
+
+// ---- 2026-12-09 review fixes (P0): causality, live log, request path ----
+
+test("F01 a REST row is known only after its response is received and parsed", async () => {
+  const t = Math.floor(1_900_000_000 / 900) * 900;
+  let resolved = false;
+  const get = async () => {
+    await new Promise((r) => setTimeout(r, 5));
+    resolved = true;
+    return [
+      { symbol: "BTCUSDT", timestamp: t * 1000, longShortRatio: "1.5", longAccount: "0.6", shortAccount: "0.4" },
+    ];
+  };
+  const got = await fetchMetric(get, "globalLongShortAccountRatio", "allRatio", "limit=1", () => {
+    // the clock may only be read after the response is in
+    assert.equal(resolved, true);
+    return t + 1000;
+  });
+  assert.equal(got.rows.length, 1);
+  assert.equal(got.rows[0].availableAt, t + 1000);
+  // received 100 s after the decision time t+900: that decision cannot use it
+  const frames = computeFrames({ metrics: got.rows, perp: [], spot: [], funding: [] }, t, t + 900);
+  assert.equal(frames.at(-1)!.accounts.all.share, null);
+  // a sample whose timestamp is after the receipt time is rejected, not stored
+  const early = await fetchMetric(get, "globalLongShortAccountRatio", "allRatio", "limit=1", () => t - 1);
+  assert.equal(early.rows.length, 0);
+  assert.equal(early.rejected, 1);
+});
+
+test("F02 the hourly read keeps an earlier REST row when the newest one arrived after the decision", () => {
+  const T = 527_779 * 3600;
+  const rest = (t: number, received: number, value: number): Observation => ({
+    ...observation(value, t),
+    metric: "allRatio",
+    availableAt: received,
+    origin: "rest",
+    availability: "received",
+    rawRef: "rest",
+  });
+  // T-900 arrived on time, T arrived 20 minutes after the T+900 decision
+  storeMetrics([rest(T - 900, T - 800, 1.5), rest(T, T + 2100, 3)]);
+  const at = (raw: RawInput) => computeFrames(raw, T, T + 900).at(-1)!.accounts.all;
+  const a = at(readRaw(T - 7200, T + 900, true));
+  assert.equal(a.at, T - 900);
+  assert.equal(a.origin, "rest");
+  assert.equal(a.share?.ratio, 1.5);
+  // an archive row in the same slot wins over the REST row, and stays available for this decision
+  storeMetrics([{ ...observation(2, T), metric: "allRatio" }]);
+  const b = at(readRaw(T - 7200, T + 900, true));
+  assert.equal(b.at, T);
+  assert.equal(b.origin, "archive");
+  assert.equal(b.share?.ratio, 2);
+  // an archive row early in the hour does not hide a fresher REST row after it
+  const U = T + 7200;
+  storeMetrics([
+    { ...observation(2, U - 2700), metric: "allRatio" },
+    rest(U, U + 300, 4),
+  ]);
+  const c = computeFrames(readRaw(U - 7200, U + 900, true), U, U + 900).at(-1)!.accounts.all;
+  assert.equal(c.at, U);
+  assert.equal(c.share?.ratio, 4);
+});
+
+test("F03 the live decision is append-only and a late or revised recompute never rewrites it", () => {
+  const d = getDb();
+  const now = 1_700_000_000 + 3 * 3600,
+    point = pointOf(now);
+  // a catch-up run two hours late is a recompute, not a live decision
+  const late = computeAndStoreStates(now, point + 7200);
+  assert.equal(late.live, false);
+  assert.equal(readLive(now), null);
+  const later = 1_700_000_000 + 4 * 3600;
+  const onTime = computeAndStoreStates(later, pointOf(later) + 60);
+  assert.equal(onTime.live, true);
+  const live = readLive(later)!;
+  assert.equal(live.asOf, pointOf(later));
+  assert.throws(
+    () => d.prepare("UPDATE pmi_live_decisions SET state='{}' WHERE as_of=?").run(live.asOf),
+    /append-only/,
+  );
+  // a correction to an input of that hour arrives later; the revised view changes, the live record does not
+  const changed = readState(later)!;
+  d.prepare("UPDATE pmi_states SET state_hash='x', state='{}' WHERE version=? AND as_of=?").run(
+    ENGINE_VERSION,
+    live.asOf,
+  );
+  const rerun = computeAndStoreStates(later, pointOf(later) + 900);
+  assert.ok(rerun.written >= 1, "a changed state is rewritten even when the frame hash is the same");
+  assert.deepEqual(readState(later)!.state, changed.state);
+  assert.deepEqual(readLive(later), live);
+});
+
+test("F04 a request never runs the engine: stored, lagging, replay or computing", () => {
+  const d = getDb();
+  // inside the stored window a recorded correction no longer blanks the table: rows are served, labelled
+  d.prepare("INSERT INTO pmi_revisions(kind,key,old_data,new_data,received_at) VALUES ('test','f04','{}','{}',?)").run(
+    Math.floor(Date.now() / 1000) + 10,
+  );
+  const stored = readState(1_700_000_000);
+  assert.ok(stored);
+  assert.equal(stored.pendingRevision, true);
+  const body = dashboard(1_700_000_000);
+  assert.notEqual(body.status, "computing");
+  if (body.status !== "computing") assert.equal(body.engine.pendingRevision, true);
+  // a point far older than the window with nothing stored: no computation in the request
+  const old = 1_600_000_000;
+  const t0 = Date.now();
+  const pendingBody = dashboard(old);
+  assert.equal(pendingBody.status, "computing");
+  if (pendingBody.status === "computing") assert.equal(pendingBody.replay, "disabled");
+  const pendingSeries = series(old, 7, 168);
+  assert.equal(pendingSeries.status, "computing");
+  assert.ok(Date.now() - t0 < 1000, "no 460-day computation on the request path");
+  // the child stores the replay; the request then reads it
+  assert.equal(computeAndStoreReplay(1_700_000_000 - 2 * 3600), true);
+  const replay = readReplay(1_700_000_000 - 2 * 3600)!;
+  assert.equal(replay.asOf, pointOf(1_700_000_000 - 2 * 3600));
+  assert.ok(replay.series.length > 2000 && replay.series.length <= 90 * 24);
+});
+
+// ---- 2026-12-09 review fixes (P1): candidate lifecycle, research grouping, wording ----
+
+/** A frame on which the S11 (lower) candidate condition holds, at hour `h`. */
+function lowerCandidate(h: number) {
+  const f = frame();
+  f.asOf = 100900 + h * 3600;
+  f.confirmedAt = f.asOf - 900;
+  f.background = "down";
+  f.local = "up";
+  crowd(f, false);
+  f.sweepLow = true;
+  f.sweepLowLevel = 90;
+  setFlow(f, -0.5, 0.5);
+  return f;
+}
+/** The same hour with the candidate condition gone and nothing else happening. */
+function quiet(h: number) {
+  const f = lowerCandidate(h);
+  f.spotFlow = { buyShare: 0.5, imbalance: 0, delta: 0, volume: 100 };
+  f.spotRank = rank(0.5);
+  return f;
+}
+
+test("F05 a reversal candidate is one event: id, expiry, confirmed once, re-armed only after it was absent", () => {
+  assert.ok(classify(lowerCandidate(0)).tags.includes("S11"));
+  assert.equal(classify(quiet(0)).tags.includes("S11"), false);
+  // created with an id and an expiry
+  const [first] = stateTimeline([lowerCandidate(0)]);
+  const c = first.candidates!.lower!;
+  assert.equal(c.id, `S11@${100900}`);
+  assert.equal(c.status, "active");
+  assert.equal(c.expiresAt, c.createdAt + CONFIRM.ttlHours * 3600);
+  assert.equal(c.level, 90);
+  // confirmed once: a breakout that keeps holding does not confirm again every hour
+  const turn = (h: number) => Object.assign(quiet(h), { breakUp: true });
+  const run = stateTimeline([lowerCandidate(0), turn(1), turn(2), turn(3)]);
+  assert.deepEqual(run.map((s) => s.confirmedReversal), [false, true, false, false]);
+  assert.equal(run[1].candidates!.lower!.status, "confirmed");
+  assert.equal(run[1].candidates!.lower!.confirmedAt, run[1].candidates!.lower!.endedAt);
+  assert.equal(run[2].candidates!.lower, null);
+  // a candidate left alone expires; a breakout after its expiry confirms nothing
+  const hours = CONFIRM.ttlHours;
+  const idle = [lowerCandidate(0), ...Array.from({ length: hours }, (_, i) => quiet(i + 1)), turn(hours + 1)];
+  const expired = stateTimeline(idle);
+  assert.equal(expired[hours].candidates!.lower!.status, "expired");
+  assert.equal(expired.at(-1)!.confirmedReversal, false);
+  // after a candidate ends, the condition must be absent for rearmHours before a new one opens
+  const rearm = (gap: number) =>
+    stateTimeline([
+      lowerCandidate(0),
+      turn(1),
+      ...Array.from({ length: gap }, (_, i) => quiet(i + 2)),
+      lowerCandidate(gap + 2),
+    ]).at(-1)!.candidates!.lower;
+  assert.equal(rearm(CONFIRM.rearmHours - 2), null);
+  assert.equal(rearm(CONFIRM.rearmHours)?.status, "active");
+  // the upper side mirrors it
+  const up = stateTimeline([mirror(lowerCandidate(0)), Object.assign(mirror(quiet(1)), { breakDown: true })]);
+  assert.equal(up[0].candidates!.upper!.id, `S12@${100900}`);
+  assert.equal(up[1].confirmedReversal, true);
+  assert.equal(up[1].primary, "S12");
+});
+
+test("F06 PMI-05 groups the short side on short crowding and leaves a missing reading out", () => {
+  const n = 30;
+  const make = (long: number | null) => {
+    const frames = Array.from({ length: n }, (_, i) => {
+      const f = frame();
+      f.asOf = 100900 + i * 3600;
+      f.local = "up";
+      f.oi.change24 = -0.05;
+      f.oi.rank = rank(0.2);
+      f.funding = {
+        t: f.asOf - 900,
+        rate: 0.0001 * (i + 1),
+        intervalHours: 8,
+        availableAt: f.asOf,
+        availability: "estimated",
+        rawRef: "fixture",
+        f8: 0.0001 * (i + 1),
+        rank: rank(0.5),
+      } as Frame["funding"];
+      f.accounts.all.share = long == null ? null : shares(long / (1 - long));
+      return f;
+    });
+    const states = frames.map((f) => classify(f));
+    const byId = Object.fromEntries(
+      trials(frames, states)
+        .filter((t) => t.family === "PMI-05" && t.direction === -1)
+        .map((t) => [t.id, frames.filter((f, i) => t.active(f, i)).length]),
+    );
+    return byId;
+  };
+  // 85% shorts: crowded on the short side
+  assert.deepEqual(make(0.15), { "exit--1-true": n - 24, "exit--1-false": 0 });
+  // 85% longs is not short crowding
+  assert.deepEqual(make(0.85), { "exit--1-true": 0, "exit--1-false": n - 24 });
+  // no account reading belongs to neither group
+  assert.deepEqual(make(null), { "exit--1-true": 0, "exit--1-false": 0 });
+});
+
+test("F07 an OI change is described in the reversal watch but never counted for or against a turn", () => {
+  for (const change of [-0.2, -0.01, 0.01, 0.2]) {
+    const f = frame();
+    f.oi.change24 = change;
+    f.oi.rank = rank(change < -0.1 ? 0.02 : change > 0.1 ? 0.98 : 0.5);
+    for (const dir of [1, -1] as const) {
+      const oi = reversalWatch(f, dir).find((x) => x.id === "oi")!;
+      assert.equal(oi.side, "notApplicable");
+      assert.match(oi.detail, /不说明/);
+    }
+  }
+});
+
+test("F08 a historical rank names the window it actually had", () => {
+  assert.equal(rankWindow({ ...rank(0.5), spanHours: 365 * 24 }, 365), "过去 365 天");
+  assert.equal(rankWindow({ ...rank(0.5), spanHours: 120 * 24 }, 365), "已有的 120 天（不足 365 天）");
+  assert.doesNotMatch(PLAIN_RANK, /^和过去 365 天/);
+});
+
+test("F09 a request reads the stored coverage summary and never scans the metrics table", () => {
+  getDb().prepare("DELETE FROM pmi_sync_state WHERE key='data:health'").run();
+  assert.equal(dataHealth(), null);
+  const fresh = refreshDataHealth();
+  assert.ok(fresh.metrics.length > 0);
+  assert.deepEqual(dataHealth(), fresh);
+  // the page carries whatever was stored, without scanning
+  storeMetrics([{ ...observation(7, 1_950_000_000), metric: "allRatio" }]);
+  assert.deepEqual(dataHealth(), fresh);
+});
+
+test("F10 the live price makes one outbound request per 20 seconds, failures included", async () => {
+  const real = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = (async () => {
+    calls++;
+    await new Promise((r) => setTimeout(r, 5));
+    return new Response("", { status: 451 });
+  }) as typeof fetch;
+  try {
+    const all = await Promise.all(Array.from({ length: 10 }, () => realtimePrice(false)));
+    assert.equal(calls, 1);
+    assert.ok(all.every((x) => x.price == null && /451/.test(x.reason ?? "")));
+    await realtimePrice(false);
+    assert.equal(calls, 1);
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
+test("F11 the stored chart points are exactly the points of the stored frames", () => {
+  const to = pointOf(1_700_000_000 + 4 * 3600),
+    from = to - 90 * 86400;
+  const full = readStates(from, to);
+  assert.ok(full.length > 2000);
+  assert.deepEqual(readPoints(from, to), full.map((r) => seriesPoint(r.frame, r.state)));
 });

@@ -215,18 +215,27 @@ export function reversalWatch(f: Frame, dir: 1 | -1): ReversalItem[] {
       return item("crowd", LABEL, PLAIN, "against", `${text}；多头账户占比处于历史最低的 5% 且仍在减少`);
     return item("crowd", LABEL, PLAIN, "notApplicable", text);
   })();
-  // 2 OI 变化
+  // 2 OI 变化: described, never a direction. OI going up or down does not say who opened or closed; a sharp
+  // drop is only one of two alternatives inside the S11/S12 candidate rule (with account crowding), so it is
+  // named as that and nothing more (2026-12-09 review: 1.0.0 counted a drop as support for a bottom).
   const oi = (() => {
     if (f.oi.change24 == null || f.oi.rank.value == null)
       return item("oi", "OI 变化", "未平仓合约是在增加还是在减少", "unknown", "OI 或其历史分位缺失");
     const flush = f.oi.change24 < 0 && f.oi.rank.value <= RULES.flushRank;
     const build = f.oi.change24 > 0 && f.oi.rank.value >= RULES.buildRank;
-    const pct = `${(f.oi.change24 * 100).toFixed(1)}%`;
-    if (up ? flush : build)
-      return item("oi", "OI 变化", "未平仓合约是在增加还是在减少", "support", `24 小时 ${pct}`);
-    if (up ? build : flush)
-      return item("oi", "OI 变化", "未平仓合约是在增加还是在减少", "against", `24 小时 ${pct}`);
-    return item("oi", "OI 变化", "未平仓合约是在增加还是在减少", "notApplicable", `24 小时 ${pct}`);
+    const pct = `24 小时 ${f.oi.change24 > 0 ? "+" : ""}${(f.oi.change24 * 100).toFixed(1)}%`;
+    const note = flush
+      ? `；明显减少（历史最低的 ${Math.round(RULES.flushRank * 100)}% 以内），这是${up ? "下方" : "上方"}反转候选规则里的一个可选条件`
+      : build
+        ? "；明显增加"
+        : "";
+    return item(
+      "oi",
+      "OI 变化",
+      "未平仓合约是在增加还是在减少",
+      "notApplicable",
+      `${pct}${note}。OI 增减本身不说明是谁在开仓或平仓，不算支持或反对`,
+    );
   })();
   // 3 费率
   const rate = (() => {
