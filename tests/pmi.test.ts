@@ -869,7 +869,8 @@ test("T13 the PMI migrations leave every older table's structure and rows alone"
   d.prepare(
     "INSERT INTO candles (coin,tf,source,t,o,h,l,c,v) VALUES ('BTC','1h','binance-futures',1,1,2,0.5,1,10)",
   ).run();
-  migrate(d);
+  // 只看 PMI 的三个迁移（15–17）；之后的迁移由各自的测试检查
+  migrate(d, 17);
   const after = d
     .prepare("SELECT name, sql FROM sqlite_master WHERE type='table' ORDER BY name")
     .all() as { name: string; sql: string }[];

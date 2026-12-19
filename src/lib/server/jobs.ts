@@ -289,6 +289,7 @@ export function startJobs() {
   import("./rollalert.ts").then((m) => m.startRollAlerts()).catch((e) => logger.error("system", "滚仓提醒启动失败", { error: e }));
   import("./rangejob.ts").then((m) => m.startRangeJobs()).catch((e) => logger.error("system", "震荡智能后台启动失败", { error: e }));
   import("../data/flows.ts").then((m) => m.startPremiumSampler()).catch((e) => logger.error("system", "溢价采样启动失败", { error: e }));
+  import("./liqjob.ts").then((m) => m.startLiqJobs()).catch((e) => logger.error("system", "清算地图后台启动失败", { error: e }));
   g.__slJobs = setInterval(tick, 10 * 60 * 1000);
   g.__slJobs.unref?.();
 }

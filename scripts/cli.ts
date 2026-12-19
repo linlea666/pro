@@ -27,6 +27,10 @@
  *                                 the judgment log: what the pages said at every close in that span (Beijing time),
  *                                 recomputed from closed bars: big trend and structure changes, phase changes, every
  *                                 watch turn with its outcome, triggered plans, a snapshot per --step
+ *   liq [--coin BTC] [--sync] [--at "2026-12-18 23:55"]
+ *                                 the 清算地图: estimated liquidation clusters above / below, the 2- and 24-hour
+ *                                 change split into new / swept / closed, real liquidations; --sync pulls the
+ *                                 5-minute open interest first (archive when the exchange is unreachable)
  *   spot [--sync]                 BTC spot valuation for the 现货囤币 page: the rulers now, the opinion zones as prices,
  *                                 the past episodes of each zone; --sync downloads the new days first
  *   range [--coin BTC] [--tf 4h] [--advance] [--verify] [--sync-trades] [--events N]
@@ -633,6 +637,59 @@ async function main() {
       console.log(`\n流入和涨跌的相关系数（${fl.days} 天）：当天 ${fl.sameDay.toFixed(2)}，之前 5 天 ${fl.prev5.toFixed(2)}，之后 1 天 ${fl.next1.toFixed(2)}，之后 7 天 ${fl.next7.toFixed(2)}`);
       console.log(`像 ${n.day} 这样（${p.similar.label}）之后：${p.similar.rows.map((x) => `${x.days} 天 ${x.avgPct.toFixed(2)}%/涨 ${Math.round(x.upPct)}%`).join("，")}；所有日子：${p.similar.all.map((x) => `${x.days} 天 ${x.avgPct.toFixed(2)}%/涨 ${Math.round(x.upPct)}%`).join("，")}`);
       console.log(`\n${p.facts.flowNoEdge}\n${p.facts.zFlow}\n${p.facts.zPrice}`);
+      break;
+    }
+    case "liq": {
+      const { syncOiLive, fillOiFromArchive, oiCoverage, LIQ_COINS } = await import("../src/lib/data/liq.ts");
+      const { computeLiq } = await import("../src/lib/liq/page.ts");
+      const { readStored, PRIMARY_SOURCE, getKlines } = await import("../src/lib/data/klines.ts");
+      const { priceText, usdText } = await import("../src/lib/liq/view.ts");
+      const bj = (t: number) => new Date((t + 8 * 3600) * 1000).toISOString().slice(0, 16).replace("T", " ");
+      const coinArg = opt("coin")?.toUpperCase();
+      const coins = coinArg ? LIQ_COINS.filter((c) => c === coinArg) : [...LIQ_COINS];
+      if (!coins.length) {
+        console.log("清算地图只有 BTC 和 ETH");
+        process.exitCode = 1;
+        break;
+      }
+      const at = opt("at");
+      // 不带时区的时间按北京时间；算到包含这一刻的 5 分钟 K 线收盘
+      const atSec = at ? Date.parse(/[zZ]|[+-]\d\d:?\d\d$/.test(at) ? at : `${at.replace(" ", "T")}+08:00`) / 1000 : null;
+      if (at && !Number.isFinite(atSec)) throw new Error(`看不懂的时间：${at}，例如 --at "2026-12-18 23:55"`);
+      const nowMs = atSec == null ? Date.now() : (Math.floor(atSec / 300) * 300 + 300) * 1000;
+      if (rest.includes("--sync")) {
+        for (const c of coins) {
+          const r = await syncOiLive(c);
+          console.log(`${c} 持仓量（交易所）：请求 ${r.requests} 次，${r.rows} 行${r.error ? `，出错：${r.error}` : ""}`);
+          if (r.error) {
+            const a = await fillOiFromArchive(c);
+            console.log(`${c} 持仓量（公开归档）：请求 ${a.requests} 次，${a.rows} 行${a.error ? `，出错：${a.error}` : ""}`);
+          }
+          await getKlines(c, "5m").catch((e) => console.log(`${c} 5 分钟 K 线：${(e as Error).message}`));
+        }
+        console.log("");
+      }
+      for (const c of coins) {
+        const cov = oiCoverage(c);
+        const bars = readStored(c, "5m", PRIMARY_SOURCE, 8 * 288 + 24).filter((b) => b.t + 300 <= nowMs / 1000);
+        const p = computeLiq(c, bars, nowMs);
+        console.log(`== ${c} 清算地图（按 ${bj(p.asOf)} 收盘，现价 ${priceText(p.price)}，用时 ${p.ms} ms）`);
+        console.log(`持仓量：${cov.n} 行，${cov.first ? bj(cov.first) : "—"} 到 ${cov.last ? bj(cov.last) : "—"}；这次算进 ${p.coverage.withOi}/${p.coverage.bars} 根${p.ready ? "" : "（不到 1 天，页面会提示数据在积累）"}`);
+        console.log(p.headline);
+        for (const l of p.lines) console.log(`  ${l}`);
+        for (const side of ["short", "long"] as const) {
+          console.log(side === "short" ? "上方空头清算区：" : "下方多头清算区：");
+          for (const z of [...p.zones[side]].sort((a, b) => b.lo - a.lo)) console.log(`  ${priceText(z.lo)}–${priceText(z.hi)}  ${usdText(z.usd).padStart(9)}  ${z.distPct >= 0 ? "+" : ""}${z.distPct.toFixed(2)}%  ${z.strength}（${z.x.toFixed(1)} 倍）`);
+        }
+        for (const ch of p.changes)
+          console.log(`${ch.hours} 小时变化：空头 ${usdText(ch.short.change)}（新增 ${usdText(ch.short.added)}，扫掉 ${usdText(ch.short.swept)}，平仓 ${usdText(ch.short.closed)}，过期 ${usdText(ch.short.expired)}）；多头 ${usdText(ch.long.change)}（新增 ${usdText(ch.long.added)}，扫掉 ${usdText(ch.long.swept)}，平仓 ${usdText(ch.long.closed)}，过期 ${usdText(ch.long.expired)}）`);
+        const w = p.real.windows;
+        console.log(p.real.since ? `真实爆仓（从 ${bj(p.real.since / 1000)} 起采集）：${w.map((x) => `${x.hours} 小时 多 ${usdText(x.long)} / 空 ${usdText(x.short)}`).join("，")}` : "真实爆仓：还没有采集记录（网站进程启动后自动采集）");
+        if (p.calib) console.log(`估算对真实（${p.calib.hours} 小时）：估算 ${usdText(p.calib.est)}，真实 ${usdText(p.calib.real)}，相关 ${p.calib.corr == null ? "—" : p.calib.corr.toFixed(2)}`);
+        console.log("");
+      }
+      const { LIQ_RULES } = await import("../src/lib/liq/engine.ts");
+      console.log(`口径：Binance 永续 5 分钟持仓量变化估算，杠杆分布 ${LIQ_RULES.tiers.map((x) => `${x.lev} 倍 ${Math.round(x.w * 100)}%`).join("、")}，维持保证金率 ${LIQ_RULES.mmr * 100}%，仓位留 ${LIQ_RULES.windowSec / 86400} 天。是估算，不是挂单。`);
       break;
     }
     case "pmi": {

@@ -13,7 +13,7 @@
   - 内部 import 用**相对路径并带 `.ts` 后缀**，比如 `../ta/risk.ts`；`@/` 别名只在 app / components 里用；
   - **不要使用 TS 的参数属性写法**（`constructor(private x)`），也不要用 enum。
 - 常用命令：
-  - `npm test`：单元测试，目前 297 个（全部不联网，CI 在 `.github/workflows/ci.yml` 里跑类型检查、测试和构建）；
+  - `npm test`：单元测试，目前 380 个（全部不联网，CI 在 `.github/workflows/ci.yml` 里跑类型检查、测试和构建）；
   - `npx tsc --noEmit`：类型检查；
   - `npx next build`：生产构建；
   - `npm run dev`：本地开发；
@@ -90,6 +90,8 @@
 - `research/`：离线实验 E1–E9（现货数据，已定不重跑），不参与构建，说明见 `research/README.md`。新的研究用 `src/lib/research/`。
 - `relay/`（2026-11-14，未部署）：**KOLCue 远程数据源插件**（协议 kolcue-relay/1，规格是 KOLCue 给的 RELAY-PLUGIN.md），轮询 cryptostrategyget.com 的币安带单员持仓 / 成交 / 历史仓位，签名 POST 接口 + `/v1/stream` SSE 给 KOLCue。和网站**完全独立**：自己的 package.json、依赖、测试（`cd relay && npm test`）、SQLite（`/var/lib/kolcue-relay`）、systemd 服务 `kolcue-relay` 和管理命令 `sudo kolcue-relay status|logs|update|secret`；根 `tsconfig.json` 排除 `relay`，CI 单独一个 job；两边互不 import。用户定和网站同一台服务器、资源优先给插件（服务设 `CPUWeight/IOWeight=500`、`Nice=-5`、`OOMScoreAdjust=-800`）。说明见 `relay/README.md`。
 - BTC 合约博弈 PMI（`src/lib/pmi/`、页面 `/perp`、`/api/perp/*`、迁移 15–17，2026-12-09 已部署并开启 `PMI_ENABLED`；开关 `PMI_ENABLED` / `PMI_ARCHIVE_ENABLED` 默认关；运维见 `docs/PMI_OPERATIONS.md`，规格 `docs/pmi/SPEC_V1.md`，研究登记 `docs/pmi/RESEARCH_REGISTRATION.md`）：独立引擎，不 import 原有分析模块（测试强制）。2026-12-09 按外部审查整改 P0 / P1（`docs/pmi/FIXES.md`）：实时决策只追加存 `pmi_live_decisions`（以后的前瞻验证只认它）；网页请求不跑 460 天引擎、不扫整张指标表，超出 95 天的回放由子进程 `cli.ts pmi-replay` 算；S11/S12 候选有编号、72 小时有效期、只确认一次（`CONFIRM` 1.2.0）；研究勘误 `pmi-study-1.1.1`（回顾性 0 通过、前瞻 0 通过；S11 六年 0 小时、S12 1 小时，BTC 空头账户从未到 80%）。同日 P2–P4：研究 `pmi-study-1.2.0`（`scripts/research-data/pmi-study-120.ts`，22 个假设 0 通过；最接近的“多头 24 小时急增后做空”对照差 +1.09% 但自身净收益约 0；审计发现匹配没配平 z24 / z168，下一版要加）、V2 六维描述引擎 `src/lib/pmi/v2.ts`（RAI / LFR / PRI，版本计入 `ENGINE_VERSION`）、新手六问卡 `PmiBrief.tsx`（文案 `display.ts`）。5 分钟 K 线用 `pmi-download-5m.py` 下载；资金费缺口用 `cli.ts pmi --funding-from`。前瞻只认服务器 `pmi_live_decisions`（2026-12-09 起）。
+
+- 清算地图（2026-12-19，用户看完博主“东一清算助手”视频后定：独立页面、先只做 BTC / ETH、清算热力图要做；方案 https://claude.ai/artifact/DwoY2kZKfwzbNzmdszUvWB ；未部署，迁移 v18）：`src/lib/liq/engine.ts`（纯函数 `runLiqMap`，**页面、命令行和以后的研究 E51 共用这一份**：每根 5 分钟 K 线持仓量增加 ΔOI → 新开多、新开空各 ΔOI 个币，在典型价按 `LIQ_RULES.tiers` 杠杆分布〔5 / 10 / 20 / 50 / 100 倍 10 / 25 / 25 / 25 / 15%，假设〕算强平价〔同 `roll.ts`，维持保证金 0.5%〕；之后 K 线影线碰到算“已爆”；持仓量减少〔先加回这根估算爆仓量的一半〕按比例平仓；7 天过期；每侧累计 新增 / 扫掉 / 平仓 / 过期，`snapAt` 快照用来拆 2 / 24 小时变化，`heatFrom` 每小时一列热力图）+ `src/lib/liq/view.ts`（`zonesOf` 清算区：从最大档往两边并〔邻档 ≥ 40%、最多 6 档〕、强度 = 区内平均每档 ÷ 这一侧 ±10% 平均每档，≥ 4 极高、≥ 2 高；`ladderOf` 价格梯；天平 ±5%；`realSummary` 真实爆仓 1 / 4 / 24 小时和每小时；`calib` 估算对真实；`LIQ_FACTS` 是页面唯一能说的话：估算不是挂单、只有 Binance 一家、E51 没做所以不说价格会去哪、真实爆仓是下限）+ `src/lib/data/liq.ts`（`liq_oi` 5 分钟持仓量：`openInterestHist?period=5m`，连不上时用归档 daily/metrics 补，留 35 天；`liq_orders` 真实爆仓：WebSocket `!forceOrder@arr`〔/market 路由优先〕，只存 BTC / ETH，SELL = 多头被强平，留 60 天，`state.liq.ordersSince` 记开始采集的时刻）+ `src/lib/liq/page.ts`（`computeLiq` 回放 8 天，BTC 约 300 ms；缓存在 globalThis，同币同时只算一次）+ `src/lib/server/liqjob.ts`（`jobs.ts` 启动：采集常驻；每根 5 分钟收盘后约 40 秒同步持仓量并算两个币；同步失败每小时用归档补一次，连续 1 小时失败告警；每天清理）+ `GET /api/liq?coin=BTC|ETH` + 页面 `/liq`（`src/components/liq/LiqView.tsx`、`Heatmap.tsx`〔canvas，98 分位封顶、sqrt 着色〕，导航“清算地图”在合约博弈后面，埋点 `view_liq`）：一句话 → 清算价格梯（上红空头、下绿多头，每侧最大 3 片标强度 / 金额 / 距离；新手 ±5%、专业 ±10%）→ 多空天平和 2 小时变化拆解（专业多 24 小时）→ 关键清算区表 → 真实爆仓 → 热力图（新手折叠）→ 怎么看 / 误区 / 口径。`signallight liq [--coin BTC] [--sync] [--at "2026-12-18 23:55"]`。本地测试库：`scripts/research-data/liq-seed.ts <dir>` 从归档下载 5 分钟 K 线和持仓量（云端容器要能访问 data.binance.vision）。测试 `tests/liq.test.ts`。**只描述**；下一步：攒几周真实爆仓后校准杠杆分布，做 E51（磁吸：2% 内极高清算区 24 小时内被碰到的比例对同距离随机价位；天平之后 24 小时方向；扫过极高区之后 4 / 24 小时；视频里“两小时空头清算减少”之后的方向），通过的才写进页面和盯盘关键位。
 
 ## 工作约定
 - **引擎上的任何改动（规则、参数、新方法），都要先用成绩单或离线实验证明比现在好再上线。** 标准：至少好 0.1R，并且在 BTC / ETH 和前半段 / 后半段上方向一致，比较时要有随机对照。页面上不说数据支撑不了的话。
@@ -209,7 +211,7 @@
 - **v1.3.1 守位计划（已部署，2026-10-20）：** 关键位研究改为看“守到止损前走了多远”（E16）；守位做法与止跌 / 止涨证据（E17）；近止损对远止损、滑点、标记价、拥挤处、第二次守位（E18）；页面并列近 / 远止损、守位做法、三档防线、`defense_done` 埋点、守位参数组；修复已触发计划只看现价判断是否仍有效。
 - **v1.3.2 补数据加速（代码已完成，2026-10-21，未部署）：** 空序列起补；`history --sync` 一并补标记价和持仓量归档。
 - **v1.4 实时盯盘（代码已完成，2026-10-21，未部署）：** E19 先行；盯盘引擎、`/api/watch`、命令行、盯盘页签、`/watch` 总览、新手学堂第 7 课、提醒（页面打开时）。原 v1.4 征兆雷达里的持仓量、主动成交、资金费率、24 小时波动已并入盯盘（迹象都没通过，只在专业模式显示）。
-- **征兆雷达的其余部分（顺延）：** 情绪（恐惧贪婪指数）、隐含波动率（Deribit DVOL）、宏观事件日历；拥挤度里的多空人数比。**只用免费数据**，每一项先单独过研究框架（E15），不过的不上页面；只说“现在像历史上哪些时候，之后通常怎样（附样本数和区间）”。链上、ETF 资金流、清算热力图暂不做。
+- **征兆雷达的其余部分（顺延）：** 情绪（恐惧贪婪指数）、隐含波动率（Deribit DVOL）、宏观事件日历；拥挤度里的多空人数比。**只用免费数据**，每一项先单独过研究框架（E15），不过的不上页面；只说“现在像历史上哪些时候，之后通常怎样（附样本数和区间）”。链上、ETF 资金流暂不做（清算热力图 2026-12-19 用户改为要做，见“清算地图”）。
 - **v1.5 裸 K 页（代码已完成，2026-10-21，未部署；剩 15 分钟 / 1 小时的研究和新手学堂一课）：** E20 先行：5 种形态（长影线、吞没、孕线突破、假突破 2B、突破回踩）× 位置（关键位 / 中间）× 趋势（顺 / 逆），在形态被突破时入场、跟着结构移动认错位，对同止损距离的随机入场；结论按 verdict 生成，预期多数形态没有可证明的优势，这本身要教给新手。页面：新页签“裸 K”放在缠论后面，新手模式也有；三步卡片（① 趋势 → ② 位置 → ③ K 线确认，写清买点、止损和仓位，没有就写“等”）；15 分钟 / 1 小时 / 4 小时 / 日线可切换；图上只标关键位上的形态；专业模式显示全部形态和各自的统计。代码 `src/lib/ta/patterns.ts`、`src/lib/research/patterns.ts`、`PriceActionTab.tsx`，埋点 `view_pa`。E20 做完先向用户汇报检查点。
 - **v1.6 练习与复盘（原 v1.5）：** 历史场景练习（第一批用用户的案例，加上盯盘的 10/8、10/15 两段）、本地交易日志与行为体检；门槛是练习后复测，新手认错位和仓位的正确率提升。
 - **v2.x 自选与提醒：** 邮件提醒（直接用盯盘的状态变化：失守 / 已转强；关键位被刺穿 / 失效、移动认错位该上移、征兆触发、计划成绩单转负、每周复盘），AI 解读改为解释计划；门槛是提醒从价格越过到发出的 p95 ≤ 2 分钟。

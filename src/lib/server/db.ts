@@ -413,6 +413,25 @@ const MIGRATIONS: string[] = [
     PRIMARY KEY (version, as_of)
   ) WITHOUT ROWID;
   `,
+  // 18: 清算地图：Binance 永续每 5 分钟的持仓量（币，只留约 35 天）和公开推送的真实爆仓单（只留 60 天）。
+  `
+  CREATE TABLE liq_oi (
+    coin TEXT NOT NULL,
+    t INTEGER NOT NULL,
+    oi REAL NOT NULL,
+    PRIMARY KEY (coin, t)
+  ) WITHOUT ROWID;
+  CREATE TABLE liq_orders (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    coin TEXT NOT NULL,
+    t INTEGER NOT NULL,
+    side TEXT NOT NULL,
+    price REAL NOT NULL,
+    qty REAL NOT NULL,
+    usd REAL NOT NULL
+  );
+  CREATE INDEX liq_orders_coin_t ON liq_orders(coin, t);
+  `,
 ];
 
 let db: Database.Database | null = null;
