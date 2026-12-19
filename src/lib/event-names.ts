@@ -14,6 +14,7 @@ export const EVENT_NAMES = {
   view_moves: "看涨跌统计",
   view_flows: "看 ETF 买盘",
   view_liq: "看清算地图",
+  view_chansim: "看缠论实盘模拟",
   view_range: "看震荡智能",
   view_roll: "看滚仓助手",
   use_roll: "使用滚仓助手",

@@ -1,7 +1,7 @@
 /**
  * E52：缠论买卖点按“确认时刻”入场，单级别和多级别联动（区间套）的组合回测。规则在跑之前定好（2026-12-19 登记）：
  *
- * - 缠论用页面同一份 `computeChan`（src/lib/ta/chan.ts，不改它）。每根 K 线收盘后，用截至这根的最近 W（600，和页面 DISPLAY_BARS 一样）根已收盘 K 线
+ * - 缠论用页面同一份 `computeChan`（src/lib/ta/chan.ts，不改它），逐根重算、入场、离场都用页面共用的 src/lib/ta/chansim.ts。每根 K 线收盘后，用截至这根的最近 W（600，和页面 DISPLAY_BARS 一样）根已收盘 K 线
  *   重算一次，新出现的买卖点（类型 + 端点那根 K 线，端点在最近 FRESH 根内）记为“这一根看到”，下一根开盘入场。
  *   端点之后挪走的点会以新端点再出现一次，算新信号（和页面上看到的一样）。
  * - 周期 TF：5m（BTC / ETH，e52-fetch.ts）、15m / 1h（e31-fetch.ts）、4h（e30-fetch.ts），只跑 BTC / ETH（用户 2026-12-19 定）。
@@ -20,7 +20,7 @@
  *   node --experimental-strip-types scripts/research-data/e52.ts <dataDir> [--tfs 5m,15m,1h,4h] [--coins BTC,ETH]
  */
 import { readFileSync, existsSync, writeFileSync } from "node:fs";
-import { computeChan } from "../../src/lib/ta/chan.ts";
+import { sightChan, settle as settleRun, passFilter, higherIndex, type ChanRun, type ExitRule } from "../../src/lib/ta/chansim.ts";
 import type { Candle } from "../../src/lib/types.ts";
 
 const dir = process.argv[2];
@@ -37,9 +37,8 @@ const MID = START + (OOS - START) / 2;
 const STEP: Record<string, number> = { "5m": 300, "15m": 900, "1h": 3600, "4h": 14400, "1d": 86400 };
 const HIGHER: Record<string, string> = { "5m": "1h", "15m": "1h", "1h": "4h", "4h": "1d" };
 
-type Bar = Candle & { atr: number };
-type Sight = { k: number; gi: number; side: 1 | -1; cls: string; price: number };
-type Run = { b: Bar[]; sights: Sight[]; byK: Map<number, Sight[]>; zg: Float64Array; zd: Float64Array; lastSide: Int8Array; repaint: { n: number; gone: number; delay: number[]; dist: number[] }[] };
+type Bar = Candle;
+type Run = ChanRun & { repaint: { n: number; gone: number; delay: number[]; dist: number[] }[] };
 
 const cache = new Map<string, number[][] | null>();
 function rows(coin: string, tf: string): number[][] | null {
@@ -53,98 +52,30 @@ function rows(coin: string, tf: string): number[][] | null {
   cache.set(key, r);
   return r;
 }
-function bars(r: number[][]): Bar[] {
-  const b: Bar[] = r.map((x) => ({ t: x[0], o: x[1], h: x[2], l: x[3], c: x[4], v: x[5], atr: NaN }));
-  let atr = NaN, sum = 0;
-  for (let i = 1; i < b.length; i++) {
-    const tr = Math.max(b[i].h - b[i].l, Math.abs(b[i].h - b[i - 1].c), Math.abs(b[i].l - b[i - 1].c));
-    if (i <= 14) {
-      sum += tr;
-      if (i === 14) atr = sum / 14;
-    } else atr = (atr * 13 + tr) / 14;
-    b[i].atr = atr;
-  }
-  return b;
-}
+const bars = (r: number[][]): Bar[] => r.map((x) => ({ t: x[0], o: x[1], h: x[2], l: x[3], c: x[4], v: x[5] }));
 
-/** 滑动窗口逐根重算缠论，记下每个买卖点第一次出现的那根 */
+/** 滑动窗口逐根重算缠论（chansim.ts 的 sightChan），再算重画比例：看到后 100 根内不再出现 */
 function runChan(b: Bar[], tf: string): Run {
   const n = b.length;
-  const zg = new Float64Array(n).fill(NaN), zd = new Float64Array(n).fill(NaN), lastSide = new Int8Array(n);
-  const sights: Sight[] = [];
-  const byK = new Map<number, Sight[]>();
-  const seen = new Map<string, { k: number; last: number; cls: string }>();
   const from = Math.max(W - 1, b.findIndex((x) => x.t >= START - W * STEP[tf]));
-  let side: 1 | -1 | 0 = 0;
-  for (let k = from; k < n; k++) {
-    const off = k - W + 1;
-    const res = computeChan(b.slice(off, k + 1));
-    const z = res.zhongshus.at(-1);
-    if (z) (zg[k] = z.zg), (zd[k] = z.zd);
-    for (const p of res.points) {
-      const gi = off + p.i;
-      if (gi < k - 200) continue;
-      const key = p.type + "|" + gi;
-      const s = seen.get(key);
-      if (s) {
-        s.last = k;
-        continue;
-      }
-      if (gi < k - FRESH) continue;
-      seen.set(key, { k, last: k, cls: p.type[0] });
-      const sg: Sight = { k, gi, side: p.type.endsWith("买") ? 1 : -1, cls: p.type[0], price: p.price };
-      sights.push(sg);
-      if (!byK.has(k)) byK.set(k, []);
-      byK.get(k)!.push(sg);
-      side = sg.side;
-    }
-    lastSide[k] = side;
-  }
-  // 重画：看到后 100 根内（窗口里还能看到端点）就不再出现
+  const run = sightChan(b, STEP[tf], from, W, FRESH);
   const rp = ["1", "2", "3"].map(() => ({ n: 0, gone: 0, delay: [] as number[], dist: [] as number[] }));
-  for (const sg of sights) {
+  for (const sg of run.sightings) {
     if (sg.k + 100 >= n || b[sg.k].t < START) continue;
-    const s = seen.get((sg.side === 1 ? sg.cls + "买" : sg.cls + "卖") + "|" + sg.gi)!;
     const r = rp[Number(sg.cls) - 1];
     r.n++;
-    if (s.last < sg.k + 100) r.gone++;
+    if (sg.last < sg.k + 100) r.gone++;
     r.delay.push(sg.k - sg.gi);
-    r.dist.push((sg.side * (b[sg.k].c - sg.price)) / b[sg.k].atr);
+    r.dist.push((sg.side * (b[sg.k].c - sg.price)) / run.atr[sg.k]);
   }
-  return { b, sights, byK, zg, zd, lastSide, repaint: rp };
+  return { ...run, repaint: rp };
 }
 
 type Trade = { coin: string; tf: string; row: string; ei: number; xi: number; t: number; tx: number; dir: 1 | -1; riskAtr: number; r: number; rand: number };
 
-function settle(b: Bar[], fund: Map<number, number>, byK: Map<number, Sight[]>, step: number, ei: number, d: 1 | -1, stop0: number, exit: string) {
-  const entry = b[ei].o, risk = Math.abs(entry - stop0), a = b[ei - 1].atr;
-  const tgt = entry + d * 2 * risk;
-  let stop = stop0, ext = entry, xi = -1, px = NaN;
-  const maxI = Math.min(b.length - 1, ei + (exit === "X2" ? 119 : 239));
-  for (let k = ei; k <= maxI; k++) {
-    const x = b[k];
-    if (d === 1 ? x.l <= stop : x.h >= stop) {
-      (xi = k), (px = d === 1 ? Math.min(stop, k === ei ? Math.min(entry, x.o) : x.o) : Math.max(stop, k === ei ? Math.max(entry, x.o) : x.o));
-      break;
-    }
-    if (exit === "X2" && (d === 1 ? x.h >= tgt : x.l <= tgt)) {
-      (xi = k), (px = d === 1 ? Math.max(tgt, k === ei ? tgt : x.o) : Math.min(tgt, k === ei ? tgt : x.o));
-      break;
-    }
-    if (exit === "XC") {
-      ext = d === 1 ? Math.max(ext, x.h) : Math.min(ext, x.l);
-      stop = d === 1 ? Math.max(stop, ext - 3 * a) : Math.min(stop, ext + 3 * a);
-    }
-    if (exit === "XO" && k + 1 < b.length && byK.get(k)?.some((s) => s.side === -d)) {
-      (xi = k + 1), (px = b[k + 1].o);
-      break;
-    }
-  }
-  if (xi < 0) (xi = maxI), (px = b[maxI].c);
-  let f = 0;
-  for (let k = ei; k <= xi; k++) f += fund.get(Math.floor(b[k].t / step) * step) ?? 0;
-  const pct = (d * (px - entry)) / entry - COST - d * f;
-  return { xi, r: (pct * entry) / risk };
+function settle(run: Run, fund: Map<number, number>, step: number, ei: number, d: 1 | -1, stop0: number, exit: string) {
+  const res = settleRun(run, ei, d, stop0, exit as ExitRule, (t) => fund.get(Math.floor(t / step) * step) ?? 0);
+  return { xi: res.xi, r: res.r };
 }
 
 let seed = 52;
@@ -179,15 +110,11 @@ for (const coin of COINS) {
     if (!lo) continue;
     const hi = getRun(coin, HIGHER[tf]);
     if (!hi) continue;
-    const { b, sights, byK } = lo;
+    const { bars: b, sightings: sights, atr } = lo;
     const step = STEP[tf], hstep = STEP[HIGHER[tf]];
     const fund = fundOf(coin, step);
     // 大级别：第 k 根收盘时最近一根已收盘的大级别 K 线
-    const hIdx = new Int32Array(b.length).fill(-1);
-    for (let k = 0, j = -1; k < b.length; k++) {
-      while (j + 1 < hi.b.length && hi.b[j + 1].t + hstep <= b[k].t + step) j++;
-      hIdx[k] = j;
-    }
+    const hIdx = higherIndex(b, step, hi.bars, hstep);
     if (coin === "BTC" || coin === "ETH") {
       rep[coin + tf] = lo.repaint;
       // 用户的例子：ETH 12/5 低点 1242.66 那个 1买
@@ -201,30 +128,26 @@ for (const coin of COINS) {
     for (const s of sights) {
       const ei = s.k + 1;
       if (ei >= b.length - 1 || b[ei].t < START) continue;
-      const a = b[s.k].atr, d = s.side;
+      const a = atr[s.k], d = s.side;
       if (!(a > 0)) continue;
       const stop = s.price - d * BUF * a, risk = d * (b[ei].o - stop);
       if (!(risk >= 0.3 * a && risk <= 8 * a)) continue;
       const j = hIdx[s.k];
-      const pass: Record<string, boolean> = {
-        F0: true,
-        F1: j >= 0 && (d === 1 ? hi.b[j].c > hi.zg[j] : hi.b[j].c < hi.zd[j]),
-        F2: j >= 0 && hi.lastSide[j] === d,
-      };
+      const pass: Record<string, boolean> = { F0: true, F1: passFilter("F1", hi, j, d), F2: passFilter("F2", hi, j, d) };
       for (const c of [s.cls, "A"])
         for (const f of FIL) {
           if (!pass[f]) continue;
           for (const x of EXI) {
             const row = `${tf} ${c} ${f} ${x}`;
             if ((busy[row] ?? -1) >= ei) continue;
-            const res = settle(b, fund, byK, step, ei, d, stop, x);
+            const res = settle(lo, fund, step, ei, d, stop, x);
             busy[row] = res.xi;
             const rr: number[] = [];
             for (let q = 0; q < NRAND; q++) {
               const ri = loI + 1 + Math.floor(rnd() * (b.length - loI - 3));
-              const ra = b[ri - 1].atr;
+              const ra = atr[ri - 1];
               if (!(ra > 0)) continue;
-              rr.push(settle(b, fund, byK, step, ri, d, b[ri].o - (d * risk * ra) / a, x).r);
+              rr.push(settle(lo, fund, step, ri, d, b[ri].o - (d * risk * ra) / a, x).r);
             }
             all.push({ coin, tf, row, ei, xi: res.xi, t: b[ei].t, tx: b[res.xi].t + step, dir: d, riskAtr: risk / a, r: res.r, rand: rr.reduce((p, v) => p + v, 0) / rr.length });
           }
