@@ -57,6 +57,7 @@ case "$cmd" in
     ;;
   flows) require_root; cli "$CUR" flows "$@" ;;
   liq) require_root; cli "$CUR" liq "$@" ;;
+  forward) require_root; cli "$CUR" forward "$@" ;;
   help|*)
     cat <<HELP
 信号灯管理命令：
@@ -86,6 +87,9 @@ case "$cmd" in
   signallight timeline [--coin BTC] --from "2026-09-15" [--to "2026-10-31"] [--step 4h]
                                 判断日志：这段时间里页面每个收盘时刻的大趋势、各周期结构、行情阶段、盯盘转强 / 转弱及之后结果、
                                 已触发的计划，按收盘 K 线重算（北京时间）；保存在 /var/lib/signallight/timeline-<时间>.txt，可发给开发者分析
+  signallight forward [--since 2026-12-20] [--rule watch.] [--list 20] [--run]
+                                前瞻记录：页面各处在收盘时给出的交易信号（后台自动记，只追加），按之后的 K 线结算，
+                                每条规则的照做结果、比同期随机、1000U；--run 立刻收一轮
   signallight diagnose          生成体检报告（只读；密钥和访问者 IP 已隐藏，可发给开发者分析）
   signallight version           查看当前版本
 HELP

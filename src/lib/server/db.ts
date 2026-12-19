@@ -432,6 +432,30 @@ const MIGRATIONS: string[] = [
   );
   CREATE INDEX liq_orders_coin_t ON liq_orders(coin, t);
   `,
+  // 19: 前瞻记录（2026-12-20）：页面各处的交易信号在收盘时记下当时的入场、止损和规则版本，只追加、不改，
+  // 过一段时间按之后的 K 线结算（结算不存表，每次从 K 线重算）。recorded_at 是写入时的钟点（毫秒），
+  // 离信号收盘太久的算“补记”，不进实时统计。
+  `
+  CREATE TABLE fwd_signals (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    rule TEXT NOT NULL,
+    coin TEXT NOT NULL,
+    tf TEXT NOT NULL,
+    dir INTEGER NOT NULL,
+    t INTEGER NOT NULL,
+    entry REAL NOT NULL,
+    stop REAL,
+    atr REAL NOT NULL,
+    size REAL NOT NULL DEFAULT 1,
+    recorded_at INTEGER NOT NULL,
+    version TEXT NOT NULL,
+    detail TEXT,
+    UNIQUE (rule, coin, dir, t)
+  );
+  CREATE INDEX fwd_signals_t ON fwd_signals(t);
+  CREATE TRIGGER fwd_signals_append_only BEFORE UPDATE ON fwd_signals
+  BEGIN SELECT RAISE(ABORT, 'fwd_signals is append-only'); END;
+  `,
 ];
 
 let db: Database.Database | null = null;

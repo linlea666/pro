@@ -44,6 +44,9 @@
  *                                 --import-report 把本地生成的研究报告写进数据库
  *   pmi-job                      internal: compute and store the hourly states; the scheduler runs it as a child
  *   pmi-replay <unix>            internal: compute one replay point older than the state window, as a child
+ *   forward [--since 2026-12-20] [--rule watch.] [--run] [--list N]
+ *                                 前瞻记录：页面各处在收盘时给出的交易信号（只追加），按之后的 K 线结算：照做（跟着结构移动认错位）、
+ *                                 固定 2R、持有 H 根对同期随机、1000U；--run 先按上一根 15 分钟收盘收一轮，--list 列最近 N 条
  *   flows [--sync]                the ETF 买盘 page: the latest ETF flow and its ranks, the stablecoin supply line, today's
  *                                 premarket premium Z and the Z table; --sync downloads the stablecoin supply, the flows
  *                                 and the hourly premium history first
@@ -585,6 +588,40 @@ async function main() {
         console.log(`每轮第一次亮到 ${BOTTOM_RULES.half} 项（${b.from} 起可算）：`);
         for (const e of b.episodes)
           console.log(`  ${e.start} 价格 ${fp(e.price)}，亮 ${e.lit.map((k) => b.items.find((x) => x.key === k)!.label).join("、")}；之后 2 年内最深 ${sg(e.drawdownPct)}（${e.lowDay}）；1 / 2 年后 ${e.after.map((a) => (a.mult == null ? "—" : `${a.mult.toFixed(2)}x`)).join(" / ")}`);
+      }
+      break;
+    }
+    case "forward": {
+      const { forwardReport, lastForwardRun, runForward } = await import("../src/lib/server/forward.ts");
+      const { ruleName } = await import("../src/lib/forward/collect.ts");
+      if (rest.includes("--run")) {
+        const close = Math.floor(Date.now() / 1000 / 900) * 900;
+        const r = await runForward(close, ["15m", "1h", "4h", "1d"]);
+        console.log(`收了一轮（${new Date(close * 1000).toISOString().slice(0, 16)} UTC 收盘）：看到 ${r.seen} 条，新记 ${r.inserted} 条，用时 ${(r.ms / 1000).toFixed(1)} 秒${r.errors.length ? `，失败：${r.errors.join("；")}` : ""}`);
+        console.log(`  各模块用时：${Object.entries(r.timing).map(([k, v]) => `${k} ${(v / 1000).toFixed(1)}s`).join("，")}`);
+      }
+      const sinceArg = opt("since");
+      const since = sinceArg ? Date.parse(sinceArg.length <= 10 ? `${sinceArg}T00:00:00+08:00` : sinceArg) / 1000 : 0;
+      const rep = forwardReport({ since, prefix: opt("rule") ?? undefined });
+      const last = lastForwardRun();
+      const bj = (t: number) => new Date((t + 8 * 3600) * 1000).toISOString().slice(0, 16).replace("T", " ");
+      console.log(`前瞻记录：${rep.settled.length} 条${last ? `；最近一轮 ${bj(last.closeSec)}（北京时间）收盘，新记 ${last.inserted} 条，用时 ${(last.ms / 1000).toFixed(1)} 秒${last.errors.length ? `，${last.errors.length} 处失败` : ""}` : "；后台还没有跑过"}`);
+      console.log("只统计收盘后 30 分钟内记下的（实时）；“补记”= 服务停过或刚上线时往回补的。照做 = 有止损的按页面跟着结构移动认错位，没有止损的持有 H 根（1R = 1 倍 ATR）。");
+      console.log("比随机 = 持有 H 根（ATR 计）减去同币、同周期、同方向前后 30 天每一根持有 H 根的平均。1000U = 每笔风险 1% × 仓位、复利。");
+      const f = (x: number | null, d = 2) => (x == null ? "—" : `${x >= 0 ? "+" : ""}${x.toFixed(d)}`);
+      console.log(`\n${"规则".padEnd(34)} 实时/全部  走完  胜率   照做R  固定2R  比随机(笔)    1000U   回撤`);
+      for (const r of rep.rows) {
+        console.log(
+          `${ruleName(r.rule).padEnd(30)} ${`${r.live}/${r.n}`.padStart(9)} ${String(r.done).padStart(5)} ${r.win == null ? "    —" : `${Math.round(r.win * 100)}%`.padStart(5)} ${f(r.follow).padStart(7)} ${f(r.r2).padStart(7)} ${`${f(r.edge)}(${r.edgeN})`.padStart(11)} ${r.equity.toFixed(0).padStart(8)} ${`${Math.round(r.maxDd * 100)}%`.padStart(5)}`,
+        );
+      }
+      const n = Number(opt("list") ?? 0);
+      if (n > 0) {
+        console.log(`\n最近 ${n} 条：`);
+        for (const { rec, s } of [...rep.settled].sort((a, b) => b.rec.t - a.rec.t).slice(0, n)) {
+          const late = rec.recordedAt / 1000 - rec.t > 1800 ? " 补记" : "";
+          console.log(`  ${bj(rec.t)} ${rec.coin.padEnd(5)} ${ruleName(rec.rule)} ${rec.dir > 0 ? "多" : "空"} 入场 ${+rec.entry.toPrecision(6)}${rec.stop != null ? ` 止损 ${+rec.stop.toPrecision(6)}` : ""}${rec.size < 1 ? " 半仓" : ""} → ${s.follow == null ? "进行中" : `${f(s.follow)}R`}${late}`);
+        }
       }
       break;
     }

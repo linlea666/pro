@@ -198,6 +198,8 @@ slcli history | head -120
 
 sec "9. 研究报告（每种最新一份：生成时间、参数版本、各结论行数和主要行）"
 slcli reports | head -400
+echo "--- 前瞻记录（页面各处的交易信号，按之后的 K 线结算）"
+slcli forward | head -120
 
 sec "10. 安全"
 echo "SSH 配置：$(sshd -T 2>/dev/null | grep -E '^(port|permitrootlogin|passwordauthentication|pubkeyauthentication) ' | tr '\n' ' ')"
