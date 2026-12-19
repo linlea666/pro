@@ -10,7 +10,7 @@ import type { Candle } from "../types.ts";
  *   多头 = 开仓价 × (1 − 1/杠杆 + 维持保证金率)，空头 = 开仓价 × (1 + 1/杠杆 − 维持保证金率)，和 `roll.ts` 同一个公式；
  * - 之后的 K 线最低价碰到多头强平价、最高价碰到空头强平价，这一份就算“已爆”，从地图上去掉；
  * - 持仓量减少时（先扣掉这根估算爆掉的量）按比例从两边的现存仓位里减掉（平仓）；
- * - 超过 `windowSec`（7 天）的仓位过期。
+ * - 超过 `windowSec`（页面可选 24 小时 / 7 天 / 30 天）的仓位过期。
  * 金额一律按强平价折成美元（数量 × 强平价）。只用一家交易所（Binance U 本位永续），所以绝对值比聚合多家的工具小。
  */
 
@@ -112,7 +112,52 @@ interface Cohort {
   t: number;
   side: 0 | 1;
   liq: number;
-  qty: number;
+  /** 数量 = raw × 这一侧的 scale（持仓量减少时整侧按比例缩，只改 scale） */
+  raw: number;
+  dead: boolean;
+}
+
+/** 二叉堆：多头按强平价从高到低、空头从低到高弹出，扫单只看堆顶 */
+class Heap {
+  items: Cohort[] = [];
+  before: (a: Cohort, b: Cohort) => boolean;
+  constructor(before: (a: Cohort, b: Cohort) => boolean) {
+    this.before = before;
+  }
+  push(c: Cohort) {
+    const h = this.items;
+    h.push(c);
+    let i = h.length - 1;
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (!this.before(h[i], h[p])) break;
+      [h[i], h[p]] = [h[p], h[i]];
+      i = p;
+    }
+  }
+  top(): Cohort | undefined {
+    return this.items[0];
+  }
+  pop(): Cohort | undefined {
+    const h = this.items;
+    const out = h[0];
+    const end = h.pop();
+    if (h.length && end) {
+      h[0] = end;
+      let i = 0;
+      for (;;) {
+        const l = 2 * i + 1;
+        const r = l + 1;
+        let m = i;
+        if (l < h.length && this.before(h[l], h[m])) m = l;
+        if (r < h.length && this.before(h[r], h[m])) m = r;
+        if (m === i) break;
+        [h[i], h[m]] = [h[m], h[i]];
+        i = m;
+      }
+    }
+    return out;
+  }
 }
 
 const emptyFlows = (): SideFlows => ({ added: 0, swept: 0, closed: 0, expired: 0 });
@@ -143,9 +188,21 @@ export function runLiqMap(coin: string, bars: Candle[], oi: OiPoint[], opts: Liq
   const oiAt = new Map<number, number>();
   for (const x of oi) if (x.oi > 0) oiAt.set(Math.round(x.t / BAR) * BAR, x.oi);
 
-  let cohorts: Cohort[] = [];
+  // 仓位按开仓时间排成队（过期从队头走），另按强平价各放一个堆（扫单从堆顶走）；被扫 / 过期 / 清零的标 dead
+  let queue: Cohort[] = [];
+  let head = 0;
+  const heaps = [new Heap((a, b) => a.liq > b.liq), new Heap((a, b) => a.liq < b.liq)];
+  const scale = [1, 1];
+  const rawQty = [0, 0];
+  const rawVal = [0, 0];
   const flows = { long: emptyFlows(), short: emptyFlows() };
   const side = (s: 0 | 1) => (s === LONG ? flows.long : flows.short);
+  const valueOf = (c: Cohort) => c.raw * scale[c.side] * c.liq;
+  const kill = (c: Cohort) => {
+    c.dead = true;
+    rawQty[c.side] -= c.raw;
+    rawVal[c.side] -= c.raw * c.liq;
+  };
   const snapAt = [...(opts.snapAt ?? [])].sort((a, b) => a - b);
   const snaps: LiqSnapshot[] = [];
   const sweeps: LiqMapResult["sweeps"] = [];
@@ -174,15 +231,9 @@ export function runLiqMap(coin: string, bars: Candle[], oi: OiPoint[], opts: Liq
     }
   }
 
-  const totals = () => {
-    let l = 0;
-    let s = 0;
-    for (const c of cohorts) {
-      const v = c.qty * c.liq;
-      if (c.side === LONG) l += v;
-      else s += v;
-    }
-    return { long: l, short: s };
+  const totals = () => ({ long: Math.max(0, rawVal[LONG] * scale[LONG]), short: Math.max(0, rawVal[SHORT] * scale[SHORT]) });
+  const alive = function* () {
+    for (let j = head; j < queue.length; j++) if (!queue[j].dead) yield queue[j];
   };
 
   for (let i = 0; i < bars.length; i++) {
@@ -190,38 +241,39 @@ export function runLiqMap(coin: string, bars: Candle[], oi: OiPoint[], opts: Liq
     const close = b.t + BAR;
     // 1. 过期
     const cutoff = close - rules.windowSec;
-    if (cohorts.length && cohorts[0].t < cutoff) {
-      const keep: Cohort[] = [];
-      for (const c of cohorts) {
-        if (c.t < cutoff) side(c.side).expired += c.qty * c.liq;
-        else keep.push(c);
-      }
-      cohorts = keep;
+    while (head < queue.length && queue[head].t < cutoff) {
+      const c = queue[head++];
+      if (c.dead) continue;
+      side(c.side).expired += valueOf(c);
+      kill(c);
     }
-    // 2. 这根 K 线扫掉的（开仓在之前的根）
+    if (head > 20_000 && head * 2 > queue.length) {
+      queue = queue.slice(head);
+      head = 0;
+    }
+    // 2. 这根 K 线扫掉的（开仓在之前的根）：多头强平价 ≥ 最低价、空头 ≤ 最高价
     let sweptQty = 0;
     let sl = 0;
     let ss = 0;
-    const keep: Cohort[] = [];
-    for (const c of cohorts) {
-      const hit = c.side === LONG ? b.l <= c.liq : b.h >= c.liq;
-      if (!hit) {
-        keep.push(c);
-        continue;
-      }
-      const v = c.qty * c.liq;
-      side(c.side).swept += v;
-      sweptQty += c.qty;
-      if (c.side === LONG) sl += v;
-      else ss += v;
-      if (opts.sweptSince != null && close > opts.sweptSince) {
-        const k = Math.floor(c.liq / step);
-        const cur = swept.get(k) ?? [0, 0];
-        cur[c.side] += v;
-        swept.set(k, cur);
+    for (const s of [LONG, SHORT] as const) {
+      const hp = heaps[s];
+      for (let c = hp.top(); c && (c.dead || (s === LONG ? b.l <= c.liq : b.h >= c.liq)); c = hp.top()) {
+        hp.pop();
+        if (c.dead) continue;
+        const v = valueOf(c);
+        side(s).swept += v;
+        sweptQty += c.raw * scale[s];
+        if (s === LONG) sl += v;
+        else ss += v;
+        if (opts.sweptSince != null && close > opts.sweptSince) {
+          const k = Math.floor(c.liq / step);
+          const cur = swept.get(k) ?? [0, 0];
+          cur[s] += v;
+          swept.set(k, cur);
+        }
+        kill(c);
       }
     }
-    cohorts = keep;
     if (opts.sweepFrom != null && close > opts.sweepFrom) sweeps.push({ t: b.t, long: sl, short: ss });
 
     // 3. 持仓量变化：爆仓单的对手可能是平仓也可能是开仓，按一半算它让持仓量变少，先加回来，免得同一份算两次
@@ -238,25 +290,40 @@ export function runLiqMap(coin: string, bars: Candle[], oi: OiPoint[], opts: Liq
           if (!(q > 0)) continue;
           const lLong = entry * (1 - 1 / tier.lev + rules.mmr);
           const lShort = entry * (1 + 1 / tier.lev - rules.mmr);
-          cohorts.push({ t: b.t, side: LONG, liq: lLong, qty: q });
-          cohorts.push({ t: b.t, side: SHORT, liq: lShort, qty: q });
-          flows.long.added += q * lLong;
-          flows.short.added += q * lShort;
+          for (const [s, liq] of [
+            [LONG, lLong],
+            [SHORT, lShort],
+          ] as const) {
+            const c: Cohort = { t: b.t, side: s, liq, raw: q / scale[s], dead: false };
+            queue.push(c);
+            heaps[s].push(c);
+            rawQty[s] += c.raw;
+            rawVal[s] += c.raw * liq;
+            side(s).added += q * liq;
+          }
         }
       } else if (delta < 0) {
         // 每一侧按比例减 |delta| 个币（不超过这一侧现存的）
         for (const s of [LONG, SHORT] as const) {
-          let qty = 0;
-          for (const c of cohorts) if (c.side === s) qty += c.qty;
+          const qty = rawQty[s] * scale[s];
           if (!(qty > 0)) continue;
           const f = Math.max(0, 1 - -delta / qty);
-          for (const c of cohorts)
-            if (c.side === s) {
-              side(s).closed += c.qty * (1 - f) * c.liq;
-              c.qty *= f;
-            }
+          side(s).closed += rawVal[s] * scale[s] * (1 - f);
+          if (f > 0) scale[s] *= f;
+          else {
+            for (const c of alive()) if (c.side === s) c.dead = true;
+            rawQty[s] = 0;
+            rawVal[s] = 0;
+            scale[s] = 1;
+          }
+          // scale 太小时把它乘回 raw，免得新仓位的 raw 太大
+          if (scale[s] < 1e-100) {
+            for (const c of alive()) if (c.side === s) c.raw *= scale[s];
+            rawQty[s] *= scale[s];
+            rawVal[s] *= scale[s];
+            scale[s] = 1;
+          }
         }
-        if (cohorts.some((c) => c.qty <= 0)) cohorts = cohorts.filter((c) => c.qty > 0);
       }
     }
 
@@ -268,9 +335,9 @@ export function runLiqMap(coin: string, bars: Candle[], oi: OiPoint[], opts: Liq
     // 5. 热力图一列
     if (heat && opts.heatFrom != null && close > opts.heatFrom && close % heatStep === 0) {
       const col = new Array(heatN).fill(0);
-      for (const c of cohorts) {
+      for (const c of alive()) {
         const k = Math.floor(c.liq / step) - heatLoIdx;
-        if (k >= 0 && k < heatN) col[k] += c.qty * c.liq;
+        if (k >= 0 && k < heatN) col[k] += valueOf(c);
       }
       heat.times.push(close);
       heat.cells.push(col.map((x) => Math.round(x)));
@@ -278,10 +345,10 @@ export function runLiqMap(coin: string, bars: Candle[], oi: OiPoint[], opts: Liq
   }
 
   const map = new Map<number, [number, number]>();
-  for (const c of cohorts) {
+  for (const c of alive()) {
     const k = Math.floor(c.liq / step);
     const cur = map.get(k) ?? [0, 0];
-    cur[c.side] += c.qty * c.liq;
+    cur[c.side] += valueOf(c);
     map.set(k, cur);
   }
   const toRows = (m: Map<number, [number, number]>) =>

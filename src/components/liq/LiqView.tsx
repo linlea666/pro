@@ -10,6 +10,13 @@ import { Heatmap } from "./Heatmap";
 type Mode = "beginner" | "pro";
 const COINS = ["BTC", "ETH"] as const;
 const REFRESH_MS = 60_000;
+type Win = "24h" | "7d" | "30d";
+/** 统计窗口：只算这段时间里新开的仓位（和 `LIQ_WINDOWS` 对应） */
+const WINDOWS: [Win, string][] = [
+  ["24h", "24 小时"],
+  ["7d", "7 天"],
+  ["30d", "30 天"],
+];
 
 const bj = (sec: number) => new Date((sec + 8 * 3600) * 1000).toISOString().slice(5, 16).replace("T", " ");
 const pct = (x: number) => `${x > 0 ? "+" : x < 0 ? "−" : ""}${Math.abs(x).toFixed(1)}%`;
@@ -51,6 +58,7 @@ function Strength({ s }: { s: LiqZone["strength"] }) {
 export function LiqView() {
   const [coin, setCoin] = useState<(typeof COINS)[number]>("BTC");
   const [mode, setMode] = useState<Mode>("beginner");
+  const [win, setWin] = useState<Win>("7d");
   const [d, setD] = useState<LiqPage | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -61,15 +69,17 @@ export function LiqView() {
       const q = new URLSearchParams(location.search).get("coin")?.toUpperCase();
       const c = q ?? localStorage.getItem("sl-liq-coin");
       if (c === "BTC" || c === "ETH") setCoin(c);
+      const w = localStorage.getItem("sl-liq-window");
+      if (w && WINDOWS.some(([k]) => k === w)) setWin(w as Win);
     } catch {}
     track("view_liq", "liq");
   }, []);
 
   useEffect(() => {
     let alive = true;
-    setD((x) => (x?.coin === coin ? x : null));
+    setD((x) => (x?.coin === coin && x.window === win ? x : null));
     const get = () =>
-      fetch(`/api/liq?coin=${coin}`)
+      fetch(`/api/liq?coin=${coin}&window=${win}`)
         .then(async (r) => {
           const b = await r.json().catch(() => null);
           if (!r.ok || !b || b.error) throw new Error(b?.error || "清算地图暂时无法加载，请稍后再试");
@@ -87,7 +97,7 @@ export function LiqView() {
       alive = false;
       clearInterval(id);
     };
-  }, [coin]);
+  }, [coin, win]);
 
   const save = (k: string, v: string) => {
     try {
@@ -115,6 +125,14 @@ export function LiqView() {
             }}
           />
           <Toggle
+            value={win}
+            options={WINDOWS}
+            onChange={(w) => {
+              setWin(w);
+              save("sl-liq-window", w);
+            }}
+          />
+          <Toggle
             value={mode}
             options={[
               ["beginner", "新手模式"],
@@ -132,7 +150,12 @@ export function LiqView() {
       {!d && !error && <div className="card h-64 animate-pulse" />}
       {d && !d.ready && (
         <div className="card p-4 text-sm leading-relaxed text-ink-2">
-          持仓量数据还在积累（已有 {Math.round(d.coverage.withOi / 12)} 小时，满 1 天后地图才有参考价值，满 7 天最完整）。网站更新后后台会自动补最近 9 天的 5 分钟持仓量，一般几分钟内就好。
+          持仓量数据还在积累（已有 {Math.round(d.coverage.withOi / 12)} 小时，满 1 天后地图才有参考价值）。网站更新后后台会自动补最近 31 天的 5 分钟持仓量，一般几分钟内就好。
+        </div>
+      )}
+      {d && d.ready && d.oiDays < d.real.windowHours / 24 - 0.5 && (
+        <div className="card p-3 text-[13px] leading-relaxed text-ink-2">
+          选的是 {d.windowLabel}，但持仓量目前只有 {d.oiDays} 天，地图按这 {d.oiDays} 天算。后台每小时从公开归档往前补，补满后自动变完整。
         </div>
       )}
       {d && (
@@ -147,7 +170,10 @@ export function LiqView() {
           </div>
           <Real d={d} pro={pro} />
           {d.heat && d.heat.times.length > 1 && (
-            <Card title="清算热力图（最近 3 天）" extra="越亮 = 那个价位堆的强平越多；白线是每小时收盘价">
+            <Card
+              title={`清算热力图（最近 ${d.windowLabel}）`}
+              extra={`越亮 = 那个价位堆的强平越多；白线是${d.window === "30d" ? "每 4 小时" : "每小时"}收盘价`}
+            >
               {pro ? (
                 <Heatmap heat={d.heat} prices={d.heatPrice} price={d.price} />
               ) : (
@@ -171,7 +197,7 @@ function Head({ d }: { d: LiqPage }) {
   return (
     <section className="card p-4">
       <div className="text-[12px] text-ink-3">
-        {d.coin} 现价 {priceText(d.price)} · 按 {bj(d.asOf)}（北京时间）收盘的 5 分钟 K 线 · 每 5 分钟更新
+        {d.coin} 现价 {priceText(d.price)} · 统计最近 {d.windowLabel}新开的仓位 · 按 {bj(d.asOf)}（北京时间）收盘的 5 分钟 K 线 · 每 5 分钟更新
       </div>
       <p className="mt-2 text-[17px] font-semibold leading-snug">{d.headline}</p>
       <ul className="mt-2 space-y-1 text-[13px] leading-relaxed text-ink-2">
@@ -364,7 +390,10 @@ function Zones({ d }: { d: LiqPage }) {
 
 function Real({ d, pro }: { d: LiqPage; pro: boolean }) {
   const r = d.real;
-  const max = Math.max(1, ...r.hourly.map((h) => Math.max(h.long, h.short)));
+  const max = Math.max(1, ...r.bars.map((h) => Math.max(h.long, h.short)));
+  const barText = r.barSec >= 86400 ? "每天" : r.barSec > 3600 ? `每 ${r.barSec / 3600} 小时` : "每小时";
+  const span = r.windowHours <= 24 ? "24 小时" : `${r.windowHours / 24} 天`;
+  const tick = (t: number) => (r.barSec >= 86400 ? bj(t).slice(0, 5) : bj(t).slice(r.windowHours <= 24 ? 6 : 0));
   return (
     <Card title="真实爆仓（Binance 公开推送）" extra={r.since ? `从 ${bj(r.since / 1000)} 起采集` : undefined}>
       {!r.since ? (
@@ -383,7 +412,7 @@ function Real({ d, pro }: { d: LiqPage; pro: boolean }) {
               <tbody>
                 {r.windows.map((w) => (
                   <tr key={w.hours} className="border-t border-line">
-                    <td className="py-1.5">{w.hours} 小时</td>
+                    <td className="py-1.5">{w.hours > 24 ? `${w.hours / 24} 天` : `${w.hours} 小时`}</td>
                     <td className="py-1.5 text-right text-up">{usdText(w.long)}</td>
                     <td className="py-1.5 text-right text-down">{usdText(w.short)}</td>
                   </tr>
@@ -392,7 +421,7 @@ function Real({ d, pro }: { d: LiqPage; pro: boolean }) {
             </table>
             {r.biggest.length > 0 && (
               <div className="text-[12px] text-ink-3">
-                24 小时最大的几笔：
+                {span}最大的几笔：
                 {r.biggest.map((o) => (
                   <div key={o.t + o.usd} className="flex gap-2">
                     <span>{bj(o.t / 1000)}</span>
@@ -405,9 +434,12 @@ function Real({ d, pro }: { d: LiqPage; pro: boolean }) {
             )}
           </div>
           <div>
-            <div className="mb-1 text-[12px] text-ink-3">最近 24 小时每小时（上：空头爆仓，下：多头爆仓）</div>
+            <div className="mb-1 text-[12px] text-ink-3">
+              最近 {span}{barText}（上：空头爆仓，下：多头爆仓）
+              {r.since && r.since > (d.asOf - r.windowHours * 3600) * 1000 ? `；从 ${bj(r.since / 1000)} 才开始采集，之前是空的` : ""}
+            </div>
             <div className="flex h-28 items-stretch gap-px">
-              {r.hourly.map((h) => (
+              {r.bars.map((h) => (
                 <div key={h.t} className="flex flex-1 flex-col" title={`${bj(h.t)} 多 ${usdText(h.long)} / 空 ${usdText(h.short)}`}>
                   <div className="flex flex-1 items-end">
                     <div className="w-full rounded-t-sm bg-down" style={{ height: `${(h.short / max) * 100}%` }} />
@@ -420,8 +452,8 @@ function Real({ d, pro }: { d: LiqPage; pro: boolean }) {
               ))}
             </div>
             <div className="mt-1 flex justify-between text-[11px] text-ink-3">
-              <span>{bj(r.hourly[0].t).slice(6)}</span>
-              <span>{bj(r.hourly[r.hourly.length - 1].t).slice(6)}</span>
+              <span>{tick(r.bars[0].t)}</span>
+              <span>{tick(r.bars[r.bars.length - 1].t)}</span>
             </div>
           </div>
         </div>
@@ -449,7 +481,7 @@ function HowTo({ d, pro }: { d: LiqPage; pro: boolean }) {
         <p>{d.facts.oneExchange}</p>
         {pro && (
           <p>
-            口径：每根 5 分钟 K 线持仓量增加时，新开的多、空按杠杆 {d.rules.tiers.map((t) => `${t.lev} 倍 ${Math.round(t.w * 100)}%`).join("、")}（假设）在典型价开仓，强平价 = 开仓价 ×（1 ∓ 1/杠杆 ± 维持保证金率 {d.rules.mmr * 100}%）；之后 K 线影线碰到就算爆掉；持仓量减少按比例平仓；仓位最多留 {d.rules.windowSec / 86400} 天。算这一份用了 {d.ms} 毫秒，持仓量覆盖 {d.coverage.withOi}/{d.coverage.bars} 根。
+            口径：每根 5 分钟 K 线持仓量增加时，新开的多、空按杠杆 {d.rules.tiers.map((t) => `${t.lev} 倍 ${Math.round(t.w * 100)}%`).join("、")}（假设）在典型价开仓，强平价 = 开仓价 ×（1 ∓ 1/杠杆 ± 维持保证金率 {d.rules.mmr * 100}%）；之后 K 线影线碰到就算爆掉；持仓量减少按比例平仓；只算最近 {d.windowLabel}里新开的仓位（更早的当作已经平掉，这一档持仓量实际覆盖 {d.oiDays} 天）。算这一份用了 {d.ms} 毫秒，持仓量覆盖 {d.coverage.withOi}/{d.coverage.bars} 根。
           </p>
         )}
       </div>

@@ -67,10 +67,15 @@ export interface RealOrder {
 export interface RealSummary {
   /** 有采集记录的最早时刻（毫秒），null 表示还没收到过 */
   since: number | null;
+  /** 页面选的统计窗口（小时） */
+  windowHours: number;
   windows: { hours: number; long: number; short: number; n: number }[];
+  /** 窗口里最大的几笔 */
   biggest: RealOrder[];
-  /** 最近 24 小时每小时一格（开始时刻，秒） */
-  hourly: { t: number; long: number; short: number }[];
+  /** 每根柱子多长（秒） */
+  barSec: number;
+  /** 窗口里每 barSec 一格（开始时刻，秒） */
+  bars: { t: number; long: number; short: number }[];
 }
 
 export interface LadderRow {
@@ -220,19 +225,38 @@ export function sweptZone(rows: LiqMapResult["sweptByBucket"], step: number): Li
   return best;
 }
 
-export function realSummary(orders: RealOrder[], nowMs: number, since: number | null): RealSummary {
-  const windows = [1, 4, 24].map((h) => {
+/** 真实爆仓的柱子：24 小时以内每小时一根，7 天每 6 小时一根，更长每天一根 */
+export function realBarSec(windowHours: number): number {
+  return windowHours <= 24 ? 3600 : windowHours <= 168 ? 6 * 3600 : 86400;
+}
+
+export function realSummary(orders: RealOrder[], nowMs: number, since: number | null, windowHours = 24): RealSummary {
+  const hoursList = [...new Set([1, 4, 24, windowHours])].sort((a, b) => a - b);
+  const windows = hoursList.map((h) => {
     const xs = orders.filter((o) => o.t > nowMs - h * 3600_000);
     return { hours: h, long: sum(xs.filter((o) => o.side === "long").map((o) => o.usd)), short: sum(xs.filter((o) => o.side === "short").map((o) => o.usd)), n: xs.length };
   });
-  const day = orders.filter((o) => o.t > nowMs - 24 * 3600_000);
-  const h0 = Math.floor(nowMs / 3600_000) * 3600;
-  const hourly = Array.from({ length: 24 }, (_, i) => ({ t: h0 - (23 - i) * 3600, long: 0, short: 0 }));
-  for (const o of day) {
-    const k = 23 - (h0 - Math.floor(o.t / 3600_000) * 3600) / 3600;
-    if (k >= 0 && k < 24) hourly[k][o.side] += o.usd;
+  const inWin = orders.filter((o) => o.t > nowMs - windowHours * 3600_000);
+  const barSec = realBarSec(windowHours);
+  const count = Math.round((windowHours * 3600) / barSec);
+  const b0 = Math.floor(nowMs / 1000 / barSec) * barSec;
+  const bars = Array.from({ length: count }, (_, i) => ({ t: b0 - (count - 1 - i) * barSec, long: 0, short: 0 }));
+  for (const o of inWin) {
+    const k = count - 1 - (b0 - Math.floor(o.t / 1000 / barSec) * barSec) / barSec;
+    if (k >= 0 && k < count) bars[k][o.side] += o.usd;
   }
-  return { since, windows, biggest: [...day].sort((a, b) => b.usd - a.usd).slice(0, 5), hourly };
+  return { since, windowHours, windows, biggest: [...inWin].sort((a, b) => b.usd - a.usd).slice(0, 5), barSec, bars };
+}
+
+/** 最近 24 小时每小时的真实爆仓（估算对真实用） */
+function hourlyReal(orders: RealOrder[], nowMs: number) {
+  const h0 = Math.floor(nowMs / 3600_000) * 3600;
+  const out = Array.from({ length: 24 }, (_, i) => ({ t: h0 - (23 - i) * 3600, usd: 0 }));
+  for (const o of orders) {
+    const k = 23 - (h0 - Math.floor(o.t / 3600_000) * 3600) / 3600;
+    if (k >= 0 && k < 24) out[k].usd += o.usd;
+  }
+  return out;
 }
 
 function corr(a: number[], b: number[]): number | null {
@@ -260,6 +284,8 @@ export interface BuildInput {
   nowMs: number;
   ladderPct: number;
   heatPrice: { t: number; c: number }[];
+  /** 统计窗口（小时）：只算这段时间里新开的仓位，真实爆仓也看这段 */
+  windowHours?: number;
 }
 
 export function buildLiqView(inp: BuildInput): LiqView {
@@ -284,7 +310,7 @@ export function buildLiqView(inp: BuildInput): LiqView {
     });
   }
 
-  const real = realSummary(inp.orders, inp.nowMs, inp.ordersSince);
+  const real = realSummary(inp.orders, inp.nowMs, inp.ordersSince, inp.windowHours ?? 24);
   // 估算对真实：只比有采集的小时
   let calib: LiqView["calib"] = null;
   if (inp.ordersSince != null) {
@@ -293,10 +319,10 @@ export function buildLiqView(inp: BuildInput): LiqView {
       const h = Math.floor(s.t / 3600) * 3600;
       est.set(h, (est.get(h) ?? 0) + s.long + s.short);
     }
-    const hours = real.hourly.filter((h) => h.t * 1000 >= inp.ordersSince! && h.t + 3600 <= map.asOf);
+    const hours = hourlyReal(inp.orders, inp.nowMs).filter((h) => h.t * 1000 >= inp.ordersSince! && h.t + 3600 <= map.asOf);
     if (hours.length) {
       const e = hours.map((h) => est.get(h.t) ?? 0);
-      const r = hours.map((h) => h.long + h.short);
+      const r = hours.map((h) => h.usd);
       calib = { hours: hours.length, est: sum(e), real: sum(r), corr: corr(e, r) };
     }
   }

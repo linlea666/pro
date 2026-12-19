@@ -27,7 +27,7 @@
  *                                 the judgment log: what the pages said at every close in that span (Beijing time),
  *                                 recomputed from closed bars: big trend and structure changes, phase changes, every
  *                                 watch turn with its outcome, triggered plans, a snapshot per --step
- *   liq [--coin BTC] [--sync] [--at "2026-12-18 23:55"]
+ *   liq [--coin BTC] [--window 7d] [--sync] [--at "2026-12-18 23:55"]
  *                                 the 清算地图: estimated liquidation clusters above / below, the 2- and 24-hour
  *                                 change split into new / swept / closed, real liquidations; --sync pulls the
  *                                 5-minute open interest first (archive when the exchange is unreachable)
@@ -641,7 +641,13 @@ async function main() {
     }
     case "liq": {
       const { syncOiLive, fillOiFromArchive, oiCoverage, LIQ_COINS } = await import("../src/lib/data/liq.ts");
-      const { computeLiq } = await import("../src/lib/liq/page.ts");
+      const { computeLiq, barsNeeded, isLiqWindow, DEFAULT_WINDOW, LIQ_WINDOWS } = await import("../src/lib/liq/page.ts");
+      const window = opt("window") ?? DEFAULT_WINDOW;
+      if (!isLiqWindow(window)) {
+        console.log("统计窗口只有 24h、7d、30d");
+        process.exitCode = 1;
+        break;
+      }
       const { readStored, PRIMARY_SOURCE, getKlines } = await import("../src/lib/data/klines.ts");
       const { priceText, usdText } = await import("../src/lib/liq/view.ts");
       const bj = (t: number) => new Date((t + 8 * 3600) * 1000).toISOString().slice(0, 16).replace("T", " ");
@@ -661,20 +667,20 @@ async function main() {
         for (const c of coins) {
           const r = await syncOiLive(c);
           console.log(`${c} 持仓量（交易所）：请求 ${r.requests} 次，${r.rows} 行${r.error ? `，出错：${r.error}` : ""}`);
-          if (r.error) {
-            const a = await fillOiFromArchive(c);
-            console.log(`${c} 持仓量（公开归档）：请求 ${a.requests} 次，${a.rows} 行${a.error ? `，出错：${a.error}` : ""}`);
-          }
+          // 交易所只给 30 天，更早的和缺的用公开归档补
+          const a = await fillOiFromArchive(c);
+          console.log(`${c} 持仓量（公开归档）：请求 ${a.requests} 次，${a.rows} 行${a.error ? `，出错：${a.error}` : ""}`);
           await getKlines(c, "5m").catch((e) => console.log(`${c} 5 分钟 K 线：${(e as Error).message}`));
         }
         console.log("");
       }
       for (const c of coins) {
         const cov = oiCoverage(c);
-        const bars = readStored(c, "5m", PRIMARY_SOURCE, 8 * 288 + 24).filter((b) => b.t + 300 <= nowMs / 1000);
-        const p = computeLiq(c, bars, nowMs);
-        console.log(`== ${c} 清算地图（按 ${bj(p.asOf)} 收盘，现价 ${priceText(p.price)}，用时 ${p.ms} ms）`);
-        console.log(`持仓量：${cov.n} 行，${cov.first ? bj(cov.first) : "—"} 到 ${cov.last ? bj(cov.last) : "—"}；这次算进 ${p.coverage.withOi}/${p.coverage.bars} 根${p.ready ? "" : "（不到 1 天，页面会提示数据在积累）"}`);
+        const all = readStored(c, "5m", PRIMARY_SOURCE, 40 * 288);
+        const bars = all.filter((b) => b.t + 300 <= nowMs / 1000).slice(-barsNeeded(window));
+        const p = computeLiq(c, bars, nowMs, window);
+        console.log(`== ${c} 清算地图 · 统计 ${LIQ_WINDOWS[window].label}（按 ${bj(p.asOf)} 收盘，现价 ${priceText(p.price)}，用时 ${p.ms} ms）`);
+        console.log(`持仓量：${cov.n} 行，${cov.first ? bj(cov.first) : "—"} 到 ${cov.last ? bj(cov.last) : "—"}；这次算进 ${p.coverage.withOi}/${p.coverage.bars} 根（${p.oiDays} 天）${p.ready ? "" : "（不到 1 天，页面会提示数据在积累）"}`);
         console.log(p.headline);
         for (const l of p.lines) console.log(`  ${l}`);
         for (const side of ["short", "long"] as const) {
@@ -689,7 +695,7 @@ async function main() {
         console.log("");
       }
       const { LIQ_RULES } = await import("../src/lib/liq/engine.ts");
-      console.log(`口径：Binance 永续 5 分钟持仓量变化估算，杠杆分布 ${LIQ_RULES.tiers.map((x) => `${x.lev} 倍 ${Math.round(x.w * 100)}%`).join("、")}，维持保证金率 ${LIQ_RULES.mmr * 100}%，仓位留 ${LIQ_RULES.windowSec / 86400} 天。是估算，不是挂单。`);
+      console.log(`口径：Binance 永续 5 分钟持仓量变化估算，杠杆分布 ${LIQ_RULES.tiers.map((x) => `${x.lev} 倍 ${Math.round(x.w * 100)}%`).join("、")}，维持保证金率 ${LIQ_RULES.mmr * 100}%，只算统计窗口里新开的仓位（24 小时 / 7 天 / 30 天，默认 7 天，--window 24h|7d|30d）。是估算，不是挂单。`);
       break;
     }
     case "pmi": {

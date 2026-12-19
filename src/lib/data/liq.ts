@@ -10,7 +10,7 @@ import type { RealOrder, Side } from "../liq/view.ts";
 /**
  * 清算地图的数据：
  * - 每 5 分钟的持仓量（`liq_oi`）：Binance `/futures/data/openInterestHist?period=5m`（只给最近 30 天），
- *   连不上时用公开归档 data.binance.vision 的每日 metrics（5 分钟一行，晚一两天）补；只留 `OI_KEEP_DAYS`。
+ *   更早的（30 天窗口要 31 天）和连不上时，用公开归档 data.binance.vision 的每日 metrics（5 分钟一行，晚一两天）补；只留 `OI_KEEP_DAYS`。
  * - 真实爆仓单（`liq_orders`）：Binance 公开的全市场强平推送 `!forceOrder@arr`，只存 `LIQ_COINS`。
  *   交易所每个合约每秒只推最新一笔，所以是下限。常驻网站进程，消息很少（BTC / ETH 一天几百到几千条）。
  */
@@ -19,10 +19,12 @@ export const LIQ_COINS = ["BTC", "ETH"] as const;
 const FAPI = "https://fapi.binance.com";
 const BAR = 300;
 const DAY = 86400;
-export const OI_KEEP_DAYS = 35;
-export const ORDERS_KEEP_DAYS = 60;
-/** 引擎要 7 天窗口 + 24 小时变化的起点 */
-export const OI_NEED_DAYS = 9;
+/** 持仓量留 40 天：最长的 30 天窗口 + 24 小时变化的起点，再留几天余量 */
+export const OI_KEEP_DAYS = 40;
+/** 真实爆仓单留 30 天（用户 2026-12-19 定），每天清理 */
+export const ORDERS_KEEP_DAYS = 30;
+/** 引擎要 30 天窗口 + 24 小时变化的起点 */
+export const OI_NEED_DAYS = 31;
 
 export function readOi(coin: string, fromSec: number): OiPoint[] {
   return getDb().prepare("SELECT t, oi FROM liq_oi WHERE coin = ? AND t >= ? ORDER BY t").all(coin, fromSec) as OiPoint[];
@@ -91,7 +93,7 @@ export async function syncOiLive(coin: string, nowSec = Date.now() / 1000): Prom
   return r;
 }
 
-/** 用公开归档补最近几天里缺的（交易所连不上时；归档晚一两天） */
+/** 用公开归档补最近 `days` 天里缺的（交易所只给 30 天，更早的靠它；交易所连不上时也用它；归档晚一两天）。已满的天不请求 */
 export async function fillOiFromArchive(coin: string, days = OI_NEED_DAYS, nowSec = Date.now() / 1000): Promise<OiSyncResult> {
   const d = getDb();
   const count = d.prepare("SELECT COUNT(*) n FROM liq_oi WHERE coin = ? AND t >= ? AND t < ?");

@@ -81,7 +81,7 @@ case "$cmd" in
                                 盯盘：价格到关键高低点时是别接、观察还是已转强；--at 回放那一刻（北京时间）所在 15 分钟 K 线收盘时
   signallight spot [--sync]     现货囤币：BTC 估值尺子（200 周均线、MVRV、Mayer 倍数、恐惧贪婪）、观点区间折成价格、历史上的几段；--sync 先下载新数据（平时后台每 6 小时自动下载）
   signallight flows [--sync]    ETF 买盘：昨天的 ETF 净流入和排名、今天的盘前溢价 Z、Z 分档表；--sync 先下载流入和溢价历史（平时后台自动下载）
-  signallight liq [--coin BTC] [--sync] [--at "2026-12-18 23:55"]
+  signallight liq [--coin BTC] [--window 24h|7d|30d] [--sync] [--at "2026-12-18 23:55"]
                                 清算地图：现价上下估算的多空清算区、2 / 24 小时变化（新开仓 / 被扫掉 / 平仓）、真实爆仓；--sync 先同步 5 分钟持仓量
   signallight timeline [--coin BTC] --from "2026-09-15" [--to "2026-10-31"] [--step 4h]
                                 判断日志：这段时间里页面每个收盘时刻的大趋势、各周期结构、行情阶段、盯盘转强 / 转弱及之后结果、

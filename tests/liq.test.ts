@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { bucketOf, runLiqMap, LIQ_RULES, type OiPoint } from "../src/lib/liq/engine.ts";
 import { buildLiqView, ladderOf, realSummary, usdText, zonesOf } from "../src/lib/liq/view.ts";
 import { parseForceOrder, parseMetricsOi } from "../src/lib/data/liq.ts";
-import { hourlyCloses } from "../src/lib/liq/page.ts";
+import { barsNeeded, hourlyCloses, isLiqWindow, LIQ_WINDOWS } from "../src/lib/liq/page.ts";
 import type { Candle } from "../src/lib/types.ts";
 import Database from "better-sqlite3";
 import { migrate, SCHEMA_VERSION } from "../src/lib/server/db.ts";
@@ -170,9 +170,36 @@ test("real liquidations: windows, hourly bars and the biggest", () => {
   ];
   const r = realSummary(orders, now, now - 48 * 3600_000);
   assert.deepEqual(r.windows.map((w) => [w.hours, w.long, w.short]), [[1, 5, 0], [4, 5, 7], [24, 5, 7]]);
-  assert.equal(r.hourly.length, 24);
-  assert.equal(r.hourly.reduce((a, h) => a + h.long + h.short, 0), 12);
+  assert.equal(r.bars.length, 24);
+  assert.equal(r.barSec, 3600);
+  assert.equal(r.bars.reduce((a, h) => a + h.long + h.short, 0), 12);
   assert.equal(r.biggest[0].usd, 7);
+  // 7 天：多一行 7 天合计，6 小时一根柱子，最大的一笔算进来
+  const w = realSummary(orders, now, now - 48 * 3600_000, 168);
+  assert.deepEqual(w.windows.map((x) => x.hours), [1, 4, 24, 168]);
+  assert.equal(w.windows[3].short, 107);
+  assert.equal(w.barSec, 6 * 3600);
+  assert.equal(w.bars.length, 28);
+  assert.equal(w.bars.reduce((a, h) => a + h.long + h.short, 0), 112);
+  assert.equal(w.biggest[0].usd, 100);
+  // 30 天：每天一根
+  const m = realSummary(orders, now, null, 720);
+  assert.equal(m.barSec, 86400);
+  assert.equal(m.bars.length, 30);
+});
+
+test("statistics windows: a shorter window counts only newer positions", () => {
+  // 前半段持仓量涨（开仓），后半段不动；24 小时窗口应把 2 天前开的当作过期
+  const n = 3 * 288;
+  const b = bars(Array.from({ length: n }, () => [100, 100.2, 99.8] as [number, number, number]));
+  const oi = b.map((x, i) => ({ t: x.t + 300, oi: 1000 + (i < 288 ? i : 288) }));
+  const long7 = runLiqMap("BTC", b, oi, { rules: { ...LIQ_RULES, windowSec: 7 * 86400 } }).total.long;
+  const long1 = runLiqMap("BTC", b, oi, { rules: { ...LIQ_RULES, windowSec: 86400 } }).total.long;
+  assert.ok(long7 > 0);
+  assert.ok(long1 < long7 * 0.01);
+  assert.ok(isLiqWindow("30d") && !isLiqWindow("90d"));
+  assert.equal(LIQ_WINDOWS["30d"].hours, 720);
+  assert.ok(barsNeeded("30d") >= 31 * 288);
 });
 
 test("parsing the force-order stream and archive metrics", () => {
@@ -196,6 +223,7 @@ test("money text and hourly closes", () => {
   const h = hourlyCloses(b, T0);
   assert.equal(h.length, 2);
   assert.equal(h[0].t % 3600, 0);
+  assert.ok(hourlyCloses(b, T0, 4 * 3600).length <= 1);
 });
 
 test("migration 18 only adds the two liquidation tables", () => {

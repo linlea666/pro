@@ -159,7 +159,8 @@ async function fromOkxSwap(coin: string, tf: Timeframe, limit: number): Promise<
  * and is filled in the background (see history.ts).
  */
 export const KEEP_DAYS: Record<Timeframe, number | null> = {
-  "5m": 30,
+  // the liquidation map (清算地图) replays 30 days + 1: keep a couple of days spare
+  "5m": 32,
   // the watch research (E19) holds out the last 12 months: three years leave two in-sample
   "15m": 1095,
   "1h": 730,
