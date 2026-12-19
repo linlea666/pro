@@ -194,15 +194,25 @@ export function fromLight(coin: string, tf: Timeframe, light: string, prev: stri
   return [{ rule: `light.${tf}.${light}`, coin, tf, dir: light === "green" ? 1 : -1, t, entry, stop: null, atr, size: 1, detail: { from: prev } }];
 }
 
-/** 规则的中文名：精确匹配，否则按前缀拼。 */
-export function ruleName(rule: string): string {
-  if (RULE_NAMES[rule]) return RULE_NAMES[rule];
-  const [kind, tf, rest] = rule.split(".");
-  const TFN: Record<string, string> = { "15m": "15 分钟", "1h": "1 小时", "4h": "4 小时", "1d": "日线" };
-  if (kind === "pa") return `裸 K ${TFN[tf] ?? tf} · ${rest}`;
-  if (kind === "sig") return `信号 ${TFN[tf] ?? tf} · ${rest}`;
-  if (kind === "flip") return `指标翻转 ${TFN[tf] ?? tf} · ${rest.replace(":up", " 转多").replace(":down", " 转空")}`;
-  if (kind === "anchor") return `${TFN[tf] ?? tf} · ${rest === "drop" ? "大跌之后继续做空" : "大涨之后继续做多"}`;
-  if (kind === "light") return `红绿灯 ${TFN[tf] ?? tf} · 变${rest === "green" ? "绿做多" : "红做空"}`;
-  return rule;
+/** 页面上的分组 */
+export const RULE_GROUPS = ["盯盘", "交易计划", "裸 K", "缠论模拟", "价格锚定", "红绿灯", "信号与指标"] as const;
+export type RuleGroup = (typeof RULE_GROUPS)[number];
+
+export function groupOf(rule: string): RuleGroup {
+  if (rule.startsWith("watch.") || rule === "impulse") return "盯盘";
+  if (rule.startsWith("plan")) return "交易计划";
+  if (rule.startsWith("pa.")) return "裸 K";
+  if (rule.startsWith("chan.")) return "缠论模拟";
+  if (rule.startsWith("anchor.")) return "价格锚定";
+  if (rule.startsWith("light.")) return "红绿灯";
+  return "信号与指标";
 }
+
+/** 重点看的几条：回测里有线索的，和它们的对照 */
+export const FOCUS_RULES: { rule: string; why: string }[] = [
+  { rule: "watch.turn", why: "盯盘的入场。E19：比“碰到就接”好 0.57R，但本身对随机约 0" },
+  { rule: "watch.touch", why: "对照：碰到关键位就接。E19 和 1000U 模拟里每年都亏" },
+  { rule: "flip.4h.keltner:up", why: "研究报告里唯一“有优势”的指标翻转（肯特纳通道）（+0.42R），但近两年约 0" },
+  { rule: "anchor.1d.drop", why: "研究报告“有优势”（大跌后继续做空），但只在熊市赚钱" },
+  { rule: "chan.lead", why: "缠论线索单：回测 BTC 好、ETH 差，候选未达标" },
+];

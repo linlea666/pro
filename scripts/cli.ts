@@ -593,7 +593,7 @@ async function main() {
     }
     case "forward": {
       const { forwardReport, lastForwardRun, runForward } = await import("../src/lib/server/forward.ts");
-      const { ruleName } = await import("../src/lib/forward/collect.ts");
+      const { ruleName } = await import("../src/lib/forward/names.ts");
       if (rest.includes("--run")) {
         const close = Math.floor(Date.now() / 1000 / 900) * 900;
         const r = await runForward(close, ["15m", "1h", "4h", "1d"]);

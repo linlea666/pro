@@ -590,6 +590,8 @@ export function computeIndicators(candles: Candle[], at = candles.length - 1, ip
 }
 
 export const INDICATOR_COUNT = DEFS.length;
+/** id → 页面上的名字（前瞻成绩单用） */
+export const INDICATOR_NAMES: Record<string, string> = Object.fromEntries(DEFS.map((d) => [d.id, d.name]));
 
 // ---------------------------------------------------------------- families
 

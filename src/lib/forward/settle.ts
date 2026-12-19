@@ -143,6 +143,11 @@ export interface RuleStats {
   /** 持有 H 根比同期随机好多少（ATR 计） */
   edge: number | null;
   edgeN: number;
+  /** 比随机的 t 值（均值 ÷ 标准误），少于 2 笔为 null */
+  edgeT: number | null;
+  /** BTC / ETH 各自比随机（ATR 计），没有为 null */
+  edgeBtc: number | null;
+  edgeEth: number | null;
   /** 1000U、每笔风险 1% × 仓位（半仓 0.5）、复利，按离场先后 */
   equity: number;
   maxDd: number;
@@ -166,16 +171,47 @@ export function ruleStats(rule: string, rows: { rec: FwdRecord & { recordedAt: n
     peak = Math.max(peak, eq);
     dd = Math.max(dd, 1 - eq / peak);
   }
-  const edges = live.filter((x) => x.s.hold != null && x.s.ctl != null).map((x) => x.s.hold! - x.s.ctl!);
+  const withEdge = live.filter((x) => x.s.hold != null && x.s.ctl != null);
+  const edges = withEdge.map((x) => x.s.hold! - x.s.ctl!);
+  const coinEdge = (coin: string) => mean(withEdge.filter((x) => x.rec.coin === coin).map((x) => x.s.hold! - x.s.ctl!));
+  let edgeT: number | null = null;
+  if (edges.length >= 2) {
+    const m = mean(edges)!;
+    const sd = Math.sqrt(edges.reduce((a, x) => a + (x - m) ** 2, 0) / (edges.length - 1));
+    edgeT = sd > 0 ? m / (sd / Math.sqrt(edges.length)) : null;
+  }
   const r2 = done.filter((x) => x.s.r2 != null).map((x) => x.s.r2!);
   return {
     rule, n: rows.length, live: live.length, done: done.length,
     win: done.length ? done.filter((x) => x.s.follow! > 0).length / done.length : null,
     follow: mean(done.map((x) => x.s.follow!)),
     r2: mean(r2),
-    edge: mean(edges), edgeN: edges.length,
+    edge: mean(edges), edgeN: edges.length, edgeT, edgeBtc: coinEdge("BTC"), edgeEth: coinEdge("ETH"),
     equity: eq, maxDd: dd,
     first: rows.length ? Math.min(...rows.map((x) => x.rec.t)) : null,
     last: rows.length ? Math.max(...rows.map((x) => x.rec.t)) : null,
   };
 }
+
+/** 一条规则至少要这么多笔实时、走完的记录才说结论 */
+export const MIN_N = 30;
+
+export type FwdVerdict = "few" | "better" | "worse" | "same";
+
+/**
+ * 前瞻的初步结论（只看比随机）：样本不足 / 暂时好于随机（≥ 0.1 ATR 且 t ≥ 2，BTC、ETH 都不为负）/ 暂时比随机差（t ≤ −2）/ 和随机分不开。
+ * 10 个币走势相关、同一段行情，t 值偏乐观，所以只叫“暂时”，正式结论仍按研究框架。
+ */
+export function fwdVerdict(st: Pick<RuleStats, "edge" | "edgeN" | "edgeT" | "edgeBtc" | "edgeEth">): FwdVerdict {
+  if (st.edgeN < MIN_N || st.edge == null || st.edgeT == null) return "few";
+  if (st.edge >= 0.1 && st.edgeT >= 2 && (st.edgeBtc ?? 0) >= 0 && (st.edgeEth ?? 0) >= 0) return "better";
+  if (st.edgeT <= -2) return "worse";
+  return "same";
+}
+
+export const VERDICT_TEXT: Record<FwdVerdict, string> = {
+  few: "样本不足",
+  better: "暂时好于随机",
+  worse: "暂时比随机差",
+  same: "和随机分不开",
+};

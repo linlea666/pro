@@ -4,8 +4,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { Candle } from "../src/lib/types.ts";
-import { anchorAt, fromChan, fromLight, fromPa, fromPlan, fromSignals, fromWatch, ruleName, type FwdRecord } from "../src/lib/forward/collect.ts";
-import { buildSeries, HOLD, isLive, ruleStats, settle } from "../src/lib/forward/settle.ts";
+import { anchorAt, groupOf, fromChan, fromLight, fromPa, fromPlan, fromSignals, fromWatch, type FwdRecord } from "../src/lib/forward/collect.ts";
+import { ruleName } from "../src/lib/forward/names.ts";
+import { buildSeries, fwdVerdict, HOLD, isLive, MIN_N, ruleStats, settle } from "../src/lib/forward/settle.ts";
 
 process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "sl-fwd-"));
 process.env.LOG_LEVEL = "error";
@@ -153,7 +154,9 @@ test("stats: only live records count; the account uses the size", () => {
   assert.equal(st.edge, 0.5);
   assert.ok(Math.abs(st.equity - 1000 * 1.02 * 1.01) < 1e-9);
   assert.equal(isLive({ t: 100, recordedAt: 100_000 + 1_800_000 }), true);
-  assert.equal(ruleName("flip.4h.keltner:up"), "指标翻转 4 小时 · keltner 转多");
+  assert.equal(ruleName("flip.4h.keltner:up"), "指标翻转 4 小时 · 肯特纳通道 转多");
+  assert.equal(ruleName("pa.1h.pin"), "裸 K 1 小时 · 长影线");
+  assert.equal(ruleName("sig.1d.td_buy9"), "信号 日线 · TD 跌势 9（做多）");
 });
 
 test("db: records are written once and can never be changed", () => {
@@ -166,4 +169,24 @@ test("db: records are written once and can never be changed", () => {
   assert.throws(() => getDb().prepare("UPDATE fwd_signals SET entry = 1").run(), /append-only/);
   assert.deepEqual(closedTfs(close), ["15m", "1h"]);
   assert.deepEqual(closedTfs(86400 * 20000), ["15m", "1h", "4h", "1d"]);
+});
+
+test("verdict: too few is too few; better needs size, t and both BTC and ETH not negative", () => {
+  const base = { edge: 0.3, edgeN: MIN_N, edgeT: 2.5, edgeBtc: 0.2, edgeEth: 0.1 };
+  assert.equal(fwdVerdict({ ...base, edgeN: MIN_N - 1 }), "few");
+  assert.equal(fwdVerdict(base), "better");
+  assert.equal(fwdVerdict({ ...base, edgeEth: -0.05 }), "same");
+  assert.equal(fwdVerdict({ ...base, edge: 0.05 }), "same");
+  assert.equal(fwdVerdict({ ...base, edge: -0.3, edgeT: -2.4 }), "worse");
+  assert.equal(groupOf("flip.4h.keltner:up"), "信号与指标");
+  assert.equal(groupOf("impulse"), "盯盘");
+  assert.equal(groupOf("plan1d.near"), "交易计划");
+});
+
+test("stats: the edge t-value and per-coin edges", () => {
+  const row = (coin: string, hold: number) => ({ rec: { rule: "x", coin, tf: "1h" as const, dir: 1 as const, t: 1, entry: 1, stop: null, atr: 1, size: 1, recordedAt: 1000 }, s: { follow: hold, exitT: 2, r2: null, hold, ctl: 0 } });
+  const st = ruleStats("x", [row("BTC", 1), row("BTC", 3), row("ETH", -1)]);
+  assert.equal(st.edgeBtc, 2);
+  assert.equal(st.edgeEth, -1);
+  assert.ok(st.edgeT != null && Math.abs(st.edgeT - 1 / (2 / Math.sqrt(3))) < 1e-9);
 });

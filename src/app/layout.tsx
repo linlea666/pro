@@ -48,6 +48,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <Link href="/perp" className="rounded-lg px-1.5 py-1.5 text-ink-2 sm:px-3 hover:bg-panel-2 hover:text-ink">合约博弈</Link>
               <Link href="/liq" className="rounded-lg px-1.5 py-1.5 text-ink-2 sm:px-3 hover:bg-panel-2 hover:text-ink">清算<span className="hidden sm:inline">地图</span></Link>
               <Link href="/chansim" className="rounded-lg px-1.5 py-1.5 text-ink-2 sm:px-3 hover:bg-panel-2 hover:text-ink">缠论<span className="hidden sm:inline">模拟</span></Link>
+              <Link href="/forward" className="rounded-lg px-1.5 py-1.5 text-ink-2 sm:px-3 hover:bg-panel-2 hover:text-ink">前瞻<span className="hidden sm:inline">成绩单</span></Link>
               <IndicatorsNavLink />
               <Link href="/roll" className="rounded-lg px-1.5 py-1.5 text-ink-2 sm:px-3 hover:bg-panel-2 hover:text-ink">滚仓<span className="hidden sm:inline">助手</span></Link>
               <Link href="/moves" className="rounded-lg px-1.5 py-1.5 text-ink-2 sm:px-3 hover:bg-panel-2 hover:text-ink">涨跌<span className="hidden sm:inline">统计</span></Link>

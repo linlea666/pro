@@ -10,8 +10,9 @@ import { computeIndicators } from "../ta/indicators.ts";
 import { computeTd } from "../ta/td.ts";
 import { indicatorFlips, signalEvents } from "../ta/signals.ts";
 import * as ta from "../ta/core.ts";
-import { fromAnchor, fromChan, fromLight, fromPa, fromPlan, fromSignals, fromWatch, type FwdRecord } from "../forward/collect.ts";
-import { buildSeries, CTL_DAYS, ruleStats, settle, type RuleStats, type Series, type Settled } from "../forward/settle.ts";
+import { FOCUS_RULES, fromAnchor, fromChan, fromLight, fromPa, fromPlan, fromSignals, fromWatch, groupOf, type FwdRecord, type RuleGroup } from "../forward/collect.ts";
+import { ruleName } from "../forward/names.ts";
+import { buildSeries, CTL_DAYS, fwdVerdict, HOLD, isLive, MIN_N, ruleStats, settle, type FwdVerdict, type RuleStats, type Series, type Settled } from "../forward/settle.ts";
 import { getDb } from "./db.ts";
 import { coinIds } from "./coins.ts";
 import { env } from "./env.ts";
@@ -235,4 +236,87 @@ export function forwardReport(opts: { since?: number; prefix?: string } = {}): F
 export function lastForwardRun(): ForwardRunStats | null {
   const s = getState("forward.last");
   return s ? (JSON.parse(s) as ForwardRunStats) : null;
+}
+
+// ---------------------------------------------------------------- 页面（/forward）
+
+export interface ForwardRuleView extends RuleStats {
+  name: string;
+  group: RuleGroup;
+  verdict: FwdVerdict;
+}
+
+export interface ForwardRecent {
+  t: number;
+  coin: string;
+  rule: string;
+  name: string;
+  dir: 1 | -1;
+  entry: number;
+  stop: number | null;
+  size: number;
+  late: boolean;
+  follow: number | null;
+  exitT: number | null;
+}
+
+export interface ForwardPage {
+  computedAt: number;
+  /** 统计从哪天起（秒，0 = 全部） */
+  since: number;
+  /** 最早一条记录（秒），还没有为 null */
+  firstT: number | null;
+  last: ForwardRunStats | null;
+  totals: { n: number; live: number; done: number; rules: number };
+  rows: ForwardRuleView[];
+  focus: { rule: string; why: string; row: ForwardRuleView | null }[];
+  recent: ForwardRecent[];
+  minN: number;
+  hold: Record<string, number>;
+}
+
+const RECENT = 40;
+const PAGE_TTL_MS = 5 * 60_000;
+const pg = globalThis as unknown as { __slFwdPage?: Map<number, { at: number; value: ForwardPage }>; __slFwdPending?: Map<number, Promise<ForwardPage>> };
+const pageCache = (pg.__slFwdPage ??= new Map());
+const pagePending = (pg.__slFwdPending ??= new Map());
+
+export function computeForwardPage(days: number, nowMs = Date.now()): ForwardPage {
+  const since = days > 0 ? Math.floor(nowMs / 1000) - days * 86400 : 0;
+  const rep = forwardReport({ since });
+  const rows: ForwardRuleView[] = rep.rows.map((r) => ({ ...r, name: ruleName(r.rule), group: groupOf(r.rule), verdict: fwdVerdict(r) }));
+  const byRule = new Map(rows.map((r) => [r.rule, r]));
+  const recent = [...rep.settled]
+    .sort((a, b) => b.rec.t - a.rec.t || a.rec.rule.localeCompare(b.rec.rule))
+    .slice(0, RECENT)
+    .map(({ rec, s }) => ({
+      t: rec.t, coin: rec.coin, rule: rec.rule, name: ruleName(rec.rule), dir: rec.dir, entry: rec.entry, stop: rec.stop, size: rec.size,
+      late: !isLive(rec), follow: s.follow, exitT: s.exitT,
+    }));
+  const first = getDb().prepare("SELECT MIN(t) AS t FROM fwd_signals").get() as { t: number | null };
+  return {
+    computedAt: nowMs, since, firstT: first.t, last: lastForwardRun(),
+    totals: { n: rows.reduce((a, r) => a + r.n, 0), live: rows.reduce((a, r) => a + r.live, 0), done: rows.reduce((a, r) => a + r.done, 0), rules: rows.length },
+    rows, focus: FOCUS_RULES.map((f) => ({ ...f, row: byRule.get(f.rule) ?? null })), recent, minN: MIN_N, hold: HOLD,
+  };
+}
+
+/** 页面接口：每个时间范围缓存 5 分钟，同时只算一次。 */
+export async function getForwardPage(days: number): Promise<ForwardPage> {
+  const hit = pageCache.get(days);
+  if (hit && Date.now() - hit.at < PAGE_TTL_MS) return hit.value;
+  const running = pagePending.get(days);
+  if (running) return running;
+  const p = (async () => {
+    await new Promise((r) => setImmediate(r));
+    const value = computeForwardPage(days);
+    pageCache.set(days, { at: Date.now(), value });
+    return value;
+  })();
+  pagePending.set(days, p);
+  try {
+    return await p;
+  } finally {
+    pagePending.delete(days);
+  }
 }
